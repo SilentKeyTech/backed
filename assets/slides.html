@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Backed: a fact gate for AI agents</title>
+<style>
+@font-face { font-family: 'Tenor Sans'; src: url(../docs/fonts/TenorSans-latin.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; src: url(../docs/fonts/JetBrainsMono-latin-var.woff2) format('woff2'); font-weight: 100 800; }
+@page { size: 1600px 900px; margin: 0; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Tenor Sans', sans-serif; color: #e7ecf3; background: #0a0d14; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sl { width: 1600px; height: 900px; position: relative; overflow: hidden; page-break-after: always; padding: 80px 100px;
+  background: radial-gradient(900px 520px at 90% 0%, rgba(46,155,255,.2), transparent 60%), #0a0d14; }
+.sl:last-child { page-break-after: auto; }
+.hd { position: absolute; left: 100px; right: 100px; bottom: 44px; display: flex; justify-content: space-between; color: #8b97ab; font-size: 18px; letter-spacing: .14em; text-transform: uppercase; }
+.hd img { width: 20px; vertical-align: -4px; margin-right: 10px; }
+.k { color: #22b8ff; font-size: 20px; letter-spacing: .22em; text-transform: uppercase; }
+h1 { font-weight: 400; font-size: 64px; line-height: 1.12; margin: 18px 0 28px; }
+h1 span { color: #22b8ff; }
+p, li { font-size: 28px; line-height: 1.5; color: #c9d2df; }
+ul { padding-left: 28px; margin: 0; } li { margin: 6px 0; }
+code { font-family: 'JetBrains Mono', monospace; color: #cfe3ff; font-size: .86em; }
+.g { display: grid; grid-template-columns: 1fr 1fr; gap: 50px; align-items: start; }
+.g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; margin-top: 10px; }
+.c { background: rgba(255,255,255,.045); border: 1px solid #1f2a3d; border-radius: 18px; padding: 26px 28px; }
+.c h3 { font-weight: 400; color: #22b8ff; font-size: 28px; margin: 0 0 10px; }
+.c p { font-size: 23px; margin: 0; }
+img.shot { width: 100%; max-height: 560px; object-fit: cover; object-position: top; border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.5); border: 1px solid #1f2a3d; }
+table { border-collapse: collapse; width: 100%; font-size: 23px; }
+td { padding: 7px 14px; border-bottom: 1px solid #1f2a3d; color: #c9d2df; }
+td:first-child { white-space: nowrap; font-family: 'JetBrains Mono', monospace; color: #8b97ab; width: 130px; text-align: right; }
+td.h { color: #ff5d6c; font-family: 'JetBrains Mono', monospace; } td.p { color: #2fc48d; font-family: 'JetBrains Mono', monospace; }
+td.r { color: #f5b041; font-family: 'JetBrains Mono', monospace; } td.s { color: #22b8ff; font-family: 'JetBrains Mono', monospace; }
+.big { font-size: 150px; line-height: 1; margin: 30px 0 20px; }
+</style></head><body>
+
+<div class="sl">
+  <div class="k" style="margin-top:120px">Silent Key Technologies · Agent Stack 48 · Track 02</div>
+  <div class="big">Backed</div>
+  <h1>Every fact in an agent's draft,<br><span>backed by a source, or held.</span></h1>
+  <p>A fact gate for AI agents: MCP server, JavaScript library, live demo.</p>
+  <div class="hd"><span><img src="../docs/logo.svg">silentkeytech.github.io/backed</span><span>github.com/SilentKeyTech/backed</span></div>
+</div>
+
+<div class="sl">
+  <div class="k">The problem</div>
+  <h1>Agents write the client emails now. <span>Nobody re-reads every number.</span></h1>
+  <div class="g">
+    <ul>
+      <li>The costly mistakes are values, not sentences: a total with swapped digits, a date that moved, a discount nobody offered, last year's returns window.</li>
+      <li>Asking a second model to check the first is slow, costs tokens, and can be wrong in the same way.</li>
+      <li>A person stays responsible for what goes out under their name.</li>
+    </ul>
+    <img class="shot" src="../../../../social/video-sources/backed/screens/bad-result.png">
+  </div>
+  <div class="hd"><span><img src="../docs/logo.svg">Backed</span><span>02</span></div>
+</div>
+
+<div class="sl">
+  <div class="k">What it does</div>
+  <h1>One call before every send.</h1>
+  <div class="g3">
+    <div class="c"><h3>Extract</h3><p>Every price, amount, date, time, percentage, count, reference, phone, email, link and name in the draft.</p></div>
+    <div class="c"><h3>Match</h3><p>Each against the sources, by value and by the words around it. Backed with the line quoted, contradicted with the line that says otherwise, or in no source.</p></div>
+    <div class="c"><h3>Decide</h3><p>One fact not backed: HOLD. Weekday that is not its date: inconsistent. Figures worked out from sources pass, with the formula.</p></div>
+  </div>
+  <div class="g3" style="margin-top:26px">
+    <div class="c"><h3>Deterministic</h3><p>No model decides what is true. Milliseconds. No dependencies.</p></div>
+    <div class="c"><h3>Receipt</h3><p>SHA-256 of the draft, each source and every verdict. Anyone can recompute it.</p></div>
+    <div class="c"><h3>Everywhere</h3><p>Browser (nothing uploaded), Node, and an MCP server with <code>check_draft</code>, <code>verify_receipt</code>, <code>extract_facts</code>.</p></div>
+  </div>
+  <div class="hd"><span><img src="../docs/logo.svg">Backed</span><span>03</span></div>
+</div>
+
+<div class="sl">
+  <div class="k">A real agent run · gpt-oss-120b · logged, unedited</div>
+  <h1 style="font-size:52px;margin-bottom:18px">The send tool is <span>locked</span> until the exact text passes.</h1>
+  <table>
+    <tr><td>2.4 s</td><td class="h">HOLD</td><td>Repeats the client's "SAR 9,420" and "5 %" while correcting her</td></tr>
+    <tr><td>4.3 s</td><td class="p">PASS</td><td>States only the correct figures</td></tr>
+    <tr><td>5.5 s</td><td class="r">REFUSED</td><td>Send attempted with a body that changed after the check</td></tr>
+    <tr><td>11.6 s</td><td class="h">HOLD</td><td>The rewrite says "HI-107": the contract is HI-07. A typo by the model itself</td></tr>
+    <tr><td>12.6 s</td><td class="p">PASS</td><td>Fixed</td></tr>
+    <tr><td>13.7 s</td><td class="r">REFUSED</td><td>Body changed again after the check</td></tr>
+    <tr><td>15.4 s</td><td class="p">PASS</td><td>On the exact body</td></tr>
+    <tr><td>16.6 s</td><td class="s">SENT</td><td>With receipt ff58a7ba...</td></tr>
+  </table>
+  <div class="hd"><span><img src="../docs/logo.svg">Backed</span><span>04</span></div>
+</div>
+
+<div class="sl">
+  <div class="k">Use it · honest limits · next</div>
+  <div class="g">
+    <div>
+      <h1 style="font-size:48px">Add it to any MCP client</h1>
+      <p><code>claude mcp add backed -- node backed/mcp/server.mjs</code></p>
+      <p>The tool description gives the agent the rule: send only on PASS; on HOLD, fix the listed facts from the quoted lines and check again.</p>
+      <p>Fits Human+AI collaboration and trust: the agent drafts, the person stays in charge, the receipt shows what was checked.</p>
+    </div>
+    <div>
+      <h1 style="font-size:48px">Limits, said plainly</h1>
+      <ul>
+        <li>Checks values, not claims in prose.</li>
+        <li>Numbers in words above twenty are not read yet.</li>
+        <li>A figure quoted to deny it is still held: restate the right one.</li>
+        <li>Next: PDF and spreadsheet sources, Arabic numerals and dates, a signed receipt.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="hd"><span><img src="../docs/logo.svg">silentkeytech.github.io/backed</span><span>AGPL-3.0 · github.com/SilentKeyTech/backed</span></div>
+</div>
+</body></html>

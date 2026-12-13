@@ -1,0 +1,16 @@
+{
+  "name": "backed",
+  "version": "0.1.0",
+  "description": "Every fact in an AI agent's draft, backed by a source, or held. A fact gate for agents, as an MCP server and a JavaScript library.",
+  "type": "module",
+  "main": "src/backed.js",
+  "bin": { "backed-mcp": "mcp/server.mjs" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "mcp": "node mcp/server.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "license": "AGPL-3.0-only",
+  "author": "Silent Key Technologies",
+  "repository": "github:SilentKeyTech/backed"
+}

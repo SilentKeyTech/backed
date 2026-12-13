@@ -1,0 +1,392 @@
+// Backed: every fact in an agent's draft, backed by a source, or held.
+// Deterministic. No model decides what is true. Runs in the browser and in Node 20+.
+// Silent Key Technologies, Agent Stack 48 (11 to 13 Dec 2026).
+
+export const ENGINE = 'backed@0.1.0';
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH_RE = '(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const DAY_RE = '(Sun(?:day)?|Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:rs(?:day)?)?|Fri(?:day)?|Sat(?:urday)?)';
+const CUR_SYM = { $: 'USD', '€': 'EUR', '£': 'GBP' };
+const CUR_CODES = 'USD|EUR|GBP|SAR|AED|QAR|KWD|BHD|OMR|EGP|JOD|LBP|CHF|CAD|AUD|INR|TRY';
+const AMOUNT = '(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)(?:\\s?(k|m|bn|thousand|million|billion)\\b)?';
+const NUM_WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30,
+  forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100 };
+const STOP = new Set(('a an the and or but if then than that this these those of to in on at by for from with without as is are was were be been being ' +
+  'it its we our us you your they their them he she his her i me my will would can could should may might must shall do does did done ' +
+  'have has had not no yes all any each every per via into onto over under about after before until up down out off so such also just only ' +
+  'please dear hi hello thanks thank regards best kind sincerely here there what which who whom whose when where why how ' +
+  'within between around approximately more less least most').split(/\s+/));
+const NAME_STOP = new Set(('I The A An And Or But If Then This That These Those We Our Us You Your They Their He She His Her It Its My Me ' +
+  'Dear Hi Hello Thanks Thank Regards Best Kind Sincerely Please Yes No Ok Okay Note Subject Re Fwd Total Subtotal Price Order Invoice Quote ' +
+  'Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December ' +
+  'Mon Tue Tues Wed Thu Thurs Fri Sat Sun Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec AM PM').split(/\s+/));
+
+const OPENERS = new Set(('Under According As Per For With In On At By From To Regarding Following Further Also After Before Since During Upon ' +
+  'Once When While Unless Until Given Based Attached Enclosed Please Kindly Note Our Your Their Its This That These Those Every Each All Both ' +
+  'Deposit Payment Delivery Returns Details Confirmation Summary Terms Item Quantity Unit Balance Clause Section').split(/\s+/));
+
+// ---------- text helpers ----------
+function sentences(text) {
+  const out = [];
+  const re = /[^.!?\n]+(?:[.!?](?=[\w@-])[^.!?\n]*)*[.!?]?/g; // keeps "10,146.12", "v0.1" and "a.b@c.com" inside one sentence
+  let m;
+  while ((m = re.exec(text))) {
+    const raw = m[0];
+    if (!raw.trim()) continue;
+    const lead = raw.length - raw.trimStart().length;
+    out.push({ start: m.index + lead, end: m.index + raw.trimEnd().length, text: raw.trim() });
+  }
+  return out;
+}
+const sentenceAt = (sents, pos) => sents.find((s) => pos >= s.start && pos < s.end) || { start: pos, end: pos, text: '' };
+const words = (s) => (s.toLowerCase().match(/[a-zÀ-ɏ؀-ۿ][a-zÀ-ɏ؀-ۿ'-]+/g) || []).filter((w) => w.length > 2 && !STOP.has(w));
+function stem(w) { return w.replace(/'s$/, '').replace(/(ies)$/, 'y').replace(/(es|s)$/, '').replace(/(ing|ed)$/, ''); }
+
+function toAmount(num, suffix) {
+  let v = Number(num.replace(/,/g, ''));
+  const s = (suffix || '').toLowerCase();
+  if (s === 'k' || s === 'thousand') v *= 1e3;
+  else if (s === 'm' || s === 'million') v *= 1e6;
+  else if (s === 'bn' || s === 'billion') v *= 1e9;
+  return v;
+}
+const monthIdx = (m) => MONTHS.indexOf(m.slice(0, 3).toLowerCase());
+
+// ---------- fact extraction ----------
+// Each rule: [type, regex, (match) => value | null]. Earlier rules win overlapping spans.
+const RULES = [
+  ['email', /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, (m) => ({ norm: m[0].toLowerCase() })],
+  ['url', /\bhttps?:\/\/[^\s<>"')\]]+|\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|ai|app|dev|sa|lb|tech|build|club)(?:\/[^\s<>"')\]]*)?/gi,
+    (m) => ({ norm: m[0].replace(/[.,;:!?]+$/, '').replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '').toLowerCase() })],
+  ['date', /\b(\d{4})-(\d{2})-(\d{2})\b/g, (m) => ({ y: +m[1], mo: +m[2] - 1, d: +m[3] })],
+  ['date', new RegExp(`(?:${DAY_RE},?\\s+)?\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH_RE}\\.?(?:,?\\s+(\\d{4}))?\\b`, 'gi'),
+    (m) => ({ wd: m[1] ? dayIdx(m[1]) : null, d: +m[2], mo: monthIdx(m[3]), y: m[4] ? +m[4] : null })],
+  ['date', new RegExp(`(?:${DAY_RE},?\\s+)?\\b${MONTH_RE}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4}))?`, 'gi'),
+    (m) => ({ wd: m[1] ? dayIdx(m[1]) : null, mo: monthIdx(m[2]), d: +m[3], y: m[4] ? +m[4] : null })],
+  ['time', /\b(\d{1,2}):(\d{2})\s*(a\.?m\.?|p\.?m\.?)?(?![\w:])/gi, (m) => time(+m[1], +m[2], m[3])],
+  ['time', /\b(\d{1,2})\s*(a\.?m\.?|p\.?m\.?)(?!\w)/gi, (m) => time(+m[1], 0, m[2])],
+  ['phone', /(?:\+|\b00)\d[\d\s().-]{6,}\d\b|\b0\d{2,3}[\s-]?\d{3}[\s-]?\d{3,4}\b/g, (m) => {
+    const digits = m[0].replace(/\D/g, '').replace(/^00/, '');
+    return digits.length >= 8 ? { norm: digits } : null;
+  }],
+  ['money', new RegExp(`([$€£]|\\b(?:${CUR_CODES})\\b)\\s?${AMOUNT}`, 'g'),
+    (m) => ({ cur: CUR_SYM[m[1]] || m[1], amount: toAmount(m[2], m[3]) })],
+  ['money', new RegExp(`\\b${AMOUNT}\\s?(${CUR_CODES}|dollars|euros|riyals)\\b`, 'gi'),
+    (m) => ({ cur: ({ dollars: 'USD', euros: 'EUR', riyals: 'SAR' })[m[3].toLowerCase()] || m[3].toUpperCase(), amount: toAmount(m[1], m[2]) })],
+  ['percent', /\b(\d+(?:\.\d+)?)\s?(?:%|percent\b|per cent\b)/gi, (m) => ({ amount: Number(m[1]) })],
+  ['code', /\b(?:Clause|Section|Article|Item|Schedule|Annex|Appendix|Page|Para(?:graph)?|Rule|Step|Match|Track)\s+\d+[a-z]?(?:\.\d+)*\b/gi,
+    (m) => ({ norm: m[0].toLowerCase().replace(/\s+/g, ' ') })],
+  ['code', /\b(?=[A-Z0-9/-]*\d)(?=[A-Z0-9/-]*[A-Z])[A-Z][A-Z0-9]*(?:[-/][A-Z0-9]+)+\b|\b[A-Z]{2,}\d{3,}\b/g, (m) => ({ norm: m[0].toUpperCase() })],
+  ['number', /\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d+(?:\.\d+)?\b/g, (m) => ({ amount: Number(m[0].replace(/,/g, '')) })],
+  ['number', new RegExp(`\\b(${Object.keys(NUM_WORDS).join('|')})\\b`, 'gi'), (m) => ({ amount: NUM_WORDS[m[1].toLowerCase()], word: true })],
+];
+function dayIdx(s) { return DAYS.findIndex((d) => d.startsWith(s.toLowerCase().slice(0, 3))); }
+function time(h, mi, ap) {
+  if (h > 24 || mi > 59) return null;
+  const a = (ap || '').toLowerCase().replace(/\./g, '');
+  if (a === 'pm' && h < 12) h += 12;
+  if (a === 'am' && h === 12) h = 0;
+  return { min: h * 60 + mi, ampm: !!a };
+}
+
+function extractNames(text, taken) {
+  const out = [];
+  const re = /\b([A-Z][a-zà-ÿ'’]+(?: (?:(?:bin|bint|al|el|de|da|van|von|der|la|ibn) )?[A-Z][a-zà-ÿ'’-]+){0,3})\b/g;
+  const sents = sentences(text);
+  // headings and subject lines are Title Case by convention, not names
+  const skip = [];
+  let lm; const lineRe = /^.*$/gm;
+  while ((lm = lineRe.exec(text))) {
+    const line = lm[0], w = line.trim().split(/\s+/).filter(Boolean);
+    if (!lm[0].length) { lineRe.lastIndex++; continue; }
+    const caps = w.filter((x) => /^[A-Z]/.test(x)).length;
+    if (/^\s*(subject|re|fwd?)\s*:/i.test(line) || (w.length <= 7 && !/[.!?,]\s*$/.test(line) && caps >= Math.ceil(w.length * 0.6) && w.length > 1 && !/^[A-Z][a-z]+ [A-Z][a-z]+$/.test(line.trim())))
+      skip.push([lm.index, lm.index + line.length]);
+  }
+  let m;
+  while ((m = re.exec(text))) {
+    let s = m.index, str = m[1];
+    if (overlaps(skip, s, s + str.length)) continue;
+    // drop leading stop words: "Dear Grace Haddad" -> "Grace Haddad"
+    const parts = str.split(/\s+/);
+    const sent0 = sentenceAt(sents, s);
+    const atStart = s === sent0.start || /^[\s"'(\[-]*$/.test(text.slice(sent0.start, s));
+    // "Under Framework Agreement", "According Clause": a common sentence opener is grammar, not part of a name
+    if (atStart && parts.length > 1 && OPENERS.has(parts[0])) { s += parts[0].length + 1; parts.shift(); }
+    while (parts.length && NAME_STOP.has(parts[0])) { s += parts[0].length + 1; parts.shift(); while (text[s] === ' ') s++; }
+    while (parts.length && NAME_STOP.has(parts[parts.length - 1])) parts.pop();
+    if (!parts.length) continue;
+    str = text.slice(s, s + parts.join(' ').length);
+    if (str.split(/\s+/).length !== parts.length) str = parts.join(' ');
+    const e = s + str.length;
+    if (overlaps(taken, s, e)) continue;
+    // a single capitalised word at the start of a sentence is usually just grammar
+    const sent = sentenceAt(sents, s);
+    if (parts.length === 1 && (s === sent.start || /^[\s"'(\[-]*$/.test(text.slice(sent.start, s)))) {
+      const elsewhere = new RegExp(`[a-z,;]\\s+${escapeRe(str)}\\b`).test(text);
+      if (!elsewhere) continue;
+    }
+    if (parts.length === 1 && str.length < 3) continue;
+    out.push({ type: 'name', text: str, start: s, end: e, value: { norm: str.toLowerCase() } });
+  }
+  return out;
+}
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const overlaps = (taken, s, e) => taken.some(([a, b]) => s < b && e > a);
+
+// Same length in, same length out, so every position still points into the original text.
+const fold = (t) => t.replace(/[‐-―−]/g, '-').replace(/[    ]/g, ' ').replace(/[‘’]/g, "'");
+
+export function extractFacts(original, opts = {}) {
+  const text = fold(original);
+  const facts = [];
+  const taken = [];
+  for (const [type, re, fn] of RULES) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      if (m[0].length === 0) { re.lastIndex++; continue; }
+      const s = m.index, e = s + m[0].replace(/[.,;:!?]+$/, '').length;
+      if (overlaps(taken, s, e)) continue;
+      const value = fn(m);
+      if (!value) continue;
+      if (type === 'date' && (value.mo < 0 || value.d < 1 || value.d > 31)) continue;
+      if (type === 'number' && value.word && opts.skipNumberWords) continue;
+      facts.push({ type, text: text.slice(s, e), start: s, end: e, value });
+      taken.push([s, e]);
+    }
+  }
+  if (opts.names !== false) facts.push(...extractNames(text, taken));
+  facts.sort((a, b) => a.start - b.start);
+  const sents = sentences(text);
+  facts.forEach((f, k) => {
+    const sent = sentenceAt(sents, f.start);
+    f.sentence = sent;
+    // the words right next to a value, stopping at the next value or the next comma, colon or bracket
+    const prevEnd = k > 0 ? facts[k - 1].end : 0, nextStart = k < facts.length - 1 ? facts[k + 1].start : text.length;
+    let b = text.slice(Math.max(sent.start, prevEnd, f.start - 50), f.start), a = text.slice(f.end, Math.min(sent.end, nextStart, f.end + 50));
+    b = b.slice(Math.max(b.lastIndexOf(','), b.lastIndexOf(';'), b.lastIndexOf(':'), b.lastIndexOf('(')) + 1);
+    const cut = a.search(/[,;:)]/); if (cut >= 0) a = a.slice(0, cut);
+    const before = words(b).slice(-3);
+    const after = words(a).slice(0, 3);
+    f.near = new Set([...before, ...after].map(stem));
+    f.context = new Set(words(sent.text.slice(0, f.start - sent.start) + ' ' + sent.text.slice(f.end - sent.start)).map(stem));
+    f.text = original.slice(f.start, f.end);
+    f.sentence = { ...sent, text: original.slice(sent.start, sent.end) };
+  });
+  return facts;
+}
+
+// ---------- matching ----------
+const NUMERIC = new Set(['money', 'percent', 'number']);
+function same(a, b) {
+  const va = a.value, vb = b.value;
+  switch (a.type) {
+    case 'money':
+      if (b.type === 'money') return Math.abs(va.amount - vb.amount) < 0.005 && (!va.cur || !vb.cur || va.cur === vb.cur);
+      return false;
+    case 'percent': return b.type === 'percent' && Math.abs(va.amount - vb.amount) < 1e-9;
+    case 'number': return NUMERIC.has(b.type) && Math.abs(va.amount - vb.amount) < 1e-9;
+    case 'date': return b.type === 'date' && va.d === vb.d && va.mo === vb.mo && (va.y == null || vb.y == null || va.y === vb.y);
+    case 'time':
+      if (b.type !== 'time') return false;
+      if (va.min === vb.min) return true;
+      // "10:00" with no am/pm is backed by "10:00 pm" only if the source also gives no 24 h reading
+      return !va.ampm && va.min < 12 * 60 && va.min + 12 * 60 === vb.min && vb.ampm;
+    case 'name': return false; // names are matched by text search, below
+    default: return a.type === b.type && va.norm === vb.norm;
+  }
+}
+// Which values can contradict each other: only the same kind (a price is never contradicted by a count).
+const comparable = (a, b) => a.type === b.type && !['name', 'url', 'email'].includes(a.type);
+
+// How strongly two facts talk about the same thing: words right next to the value count most.
+function score(df, sf) {
+  let s = 0;
+  for (const w of df.near) s += sf.near.has(w) ? 3 : sf.context.has(w) ? 1 : 0;
+  for (const w of sf.near) if (!df.near.has(w) && df.context.has(w)) s += 1;
+  return s;
+}
+// A near miss: same kind of value, digits swapped or one digit off (9,420 for 9,240; 2027 for 2026).
+function nearMiss(df, sf) {
+  if (df.type !== sf.type || !NUMERIC.has(df.type)) return false;
+  if (df.type === 'money' && df.value.cur && sf.value.cur && df.value.cur !== sf.value.cur) return false;
+  const a = String(df.value.amount), b = String(sf.value.amount);
+  if (a.length < 3 || a.length !== b.length) return false;
+  if ([...a].sort().join() === [...b].sort().join()) return true;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
+  return diff === 1;
+}
+function quoteOf(src, f) {
+  let { start, end, text } = f.sentence;
+  if (text.length > 260) {
+    start = Math.max(start, f.start - 120); end = Math.min(end, f.end + 120);
+    text = (start > f.sentence.start ? '... ' : '') + src.text.slice(start, end).trim() + (end < f.sentence.end ? ' ...' : '');
+  }
+  return { sourceId: src.id, sourceTitle: src.title || src.id, quote: text, start, end, factStart: f.start, factEnd: f.end, factText: f.text };
+}
+
+function weekdayCheck(f, year) {
+  const v = f.value;
+  if (f.type !== 'date' || v.wd == null) return null;
+  const y = v.y ?? year;
+  if (!y) return null;
+  const real = new Date(Date.UTC(y, v.mo, v.d)).getUTCDay();
+  if (real === v.wd) return null;
+  return `${DAYS[v.wd][0].toUpperCase() + DAYS[v.wd].slice(1)} does not fall on ${v.d} ${MONTHS[v.mo][0].toUpperCase() + MONTHS[v.mo].slice(1)} ${y}: that date is a ${DAYS[real][0].toUpperCase() + DAYS[real].slice(1)}`;
+}
+
+// ---------- worked-out values: 240 x SAR 38.50 = SAR 9,240; 15% of SAR 9,240 = SAR 1,386 ----------
+const fmt = (f) => f.text.trim();
+function derive(df, pool) {
+  const t = df.value.amount;
+  if (!(t >= 10)) return null;
+  const hit = (x) => Math.abs(x - t) < 0.005 || (Number.isInteger(t) && !Number.isInteger(x) && Math.abs(x - t) < 0.5);
+  const cur = (a) => (df.type === 'money' && a.type === 'money' && df.value.cur && a.value.cur && a.value.cur !== df.value.cur) ? false : true;
+  const pct = pool.filter((p) => p.f.type === 'percent'), vals = pool.filter((p) => p.f.type !== 'percent' && cur(p.f));
+  for (const a of vals) for (const p of pct) {
+    const x = a.f.value.amount, q = p.f.value.amount / 100;
+    if (hit(x * q)) return { formula: `${fmt(p.f)} of ${fmt(a.f)} = ${fmt(df)}`, from: [a, p] };
+    if (hit(x * (1 + q))) return { formula: `${fmt(a.f)} plus ${fmt(p.f)} = ${fmt(df)}`, from: [a, p] };
+    if (hit(x * (1 - q))) return { formula: `${fmt(a.f)} less ${fmt(p.f)} = ${fmt(df)}`, from: [a, p] };
+  }
+  for (let i = 0; i < vals.length; i++) for (let j = 0; j < vals.length; j++) {
+    if (i === j) continue;
+    const a = vals[i], b = vals[j], x = a.f.value.amount, y = b.f.value.amount;
+    if (j > i && a.f.type !== b.f.type && hit(x * y)) return { formula: `${fmt(a.f)} x ${fmt(b.f)} = ${fmt(df)}`, from: [a, b] };
+    if (j > i && a.f.type === b.f.type && a.f.type === 'money' && hit(x + y)) return { formula: `${fmt(a.f)} + ${fmt(b.f)} = ${fmt(df)}`, from: [a, b] };
+    if (a.f.type === b.f.type && a.f.type === 'money' && x > y && hit(x - y)) return { formula: `${fmt(a.f)} - ${fmt(b.f)} = ${fmt(df)}`, from: [a, b] };
+  }
+  return null;
+}
+
+// ---------- the check ----------
+/**
+ * check(draft, sources, opts) -> report
+ * draft: string. sources: [{ id, title?, text }]. opts: { year?, names?: boolean, minScore?: number }
+ */
+export async function check(draft, sources, opts = {}) {
+  if (typeof draft !== 'string' || !draft.trim()) throw new Error('draft must be a non-empty string');
+  if (!Array.isArray(sources) || !sources.length) throw new Error('give at least one source: [{ id, text }]');
+  const srcs = sources.map((s, i) => ({ id: String(s.id ?? `source-${i + 1}`), title: s.title, text: String(s.text ?? '') }));
+  const minScore = opts.minScore ?? 4;
+  const draftFacts = extractFacts(draft, opts);
+  const srcFacts = srcs.map((s) => ({ src: s, facts: extractFacts(s.text, { ...opts, names: false }) }));
+  const years = srcFacts.flatMap((x) => x.facts.filter((f) => f.type === 'date' && f.value.y).map((f) => f.value.y));
+  const year = opts.year ?? (years.length ? mode(years) : null);
+
+  // values a worked-out figure may be built from: every number in the sources, then every draft value already backed
+  const pool = srcFacts.flatMap(({ src, facts }) => facts.filter((f) => NUMERIC.has(f.type)).map((f) => ({ f, src, quote: quoteOf(src, f) })));
+  const results = draftFacts.map((df, i) => {
+    const r = { id: `f${i + 1}`, type: df.type, text: df.text, start: df.start, end: df.end, value: plain(df.value), status: 'unbacked', evidence: null, conflict: null, note: null };
+    const wd = weekdayCheck(df, year);
+    if (df.type === 'name') {
+      for (const { src } of srcFacts) {
+        const at = src.text.toLowerCase().indexOf(df.value.norm);
+        if (at >= 0 && wordBounded(src.text, at, df.value.norm.length)) {
+          const sents = sentences(src.text);
+          r.status = 'backed';
+          r.evidence = quoteOf(src, { start: at, end: at + df.text.length, text: src.text.substr(at, df.text.length), sentence: sentenceAt(sents, at) });
+          break;
+        }
+      }
+      if (r.status !== 'backed') r.note = 'This name does not appear in any source.';
+      return r;
+    }
+    // 1. the same value in a source, in the context that agrees best
+    let best = null, rival = null;
+    for (const { src, facts } of srcFacts) for (const sf of facts) {
+      if (same(df, sf)) {
+        const sc = score(df, sf);
+        if (!best || sc > best.sc) best = { src, sf, sc };
+      } else if (comparable(df, sf)) {
+        // 2. a different value of the same kind, said about the same thing
+        const sc = score(df, sf) + (nearMiss(df, sf) ? 5 : 0);
+        if (!rival || sc > rival.sc) rival = { src, sf, sc };
+      }
+    }
+    const rivalCounts = rival && rival.sc >= minScore;
+    // A specific value (a price, a date, a reference, 240 or 38.5) found in a source is backed.
+    // A common small number (30, 5%) is only backed if no source says something else about the same thing.
+    const specific = !['number', 'percent'].includes(df.type) || df.value.amount >= 100 || !Number.isInteger(df.value.amount);
+    if (best && (specific || !(rivalCounts && rival.sc >= best.sc + 3))) {
+      r.status = 'backed';
+      r.evidence = quoteOf(best.src, best.sf);
+      if (best.sc === 0 && (df.type === 'number' || df.type === 'percent')) r.note = 'The value is in a source, but in a different context. Read the quote.';
+    } else if (rivalCounts) {
+      r.status = 'contradicted';
+      r.conflict = quoteOf(rival.src, rival.sf);
+      r.note = `The draft says "${df.text}". ${rival.src.title || rival.src.id} says "${rival.sf.text}".` +
+        (best ? ` "${df.text}" appears in ${best.src.title || best.src.id}, but about something else.` : '');
+    } else {
+      const d = (df.type === 'money' || df.type === 'number') ? derive(df, pool) : null;
+      if (d) {
+        r.status = 'backed';
+        r.derived = { formula: d.formula, from: d.from.map((x) => x.quote) };
+        r.evidence = d.from[0].quote;
+        r.note = `Worked out: ${d.formula}.`;
+      } else r.note = 'Nothing in the sources states this.';
+    }
+    if (r.status === 'backed' && NUMERIC.has(df.type) && df.type !== 'percent') {
+      pool.push({ f: df, src: { id: 'draft', title: 'this draft' }, quote: r.evidence });
+    }
+    if (wd) {
+      if (r.status === 'contradicted') r.note += ` Also: ${wd}.`;
+      else { r.status = 'inconsistent'; r.note = wd + '.'; }
+    }
+    return r;
+  });
+
+  const counts = { backed: 0, contradicted: 0, unbacked: 0, inconsistent: 0 };
+  for (const r of results) counts[r.status]++;
+  const verdict = counts.contradicted + counts.unbacked + counts.inconsistent === 0 ? 'PASS' : 'HOLD';
+  const receipt = await makeReceipt(draft, srcs, results, verdict);
+  return { verdict, counts, facts: results, receipt, summary: summarise(verdict, counts, results) };
+}
+
+function wordBounded(text, at, len) {
+  const b = text[at - 1], a = text[at + len];
+  return !(b && /\w/.test(b)) && !(a && /\w/.test(a));
+}
+function mode(a) { const c = {}; let best = a[0]; for (const x of a) { c[x] = (c[x] || 0) + 1; if (c[x] > c[best]) best = x; } return best; }
+function plain(v) { const o = {}; for (const [k, x] of Object.entries(v)) if (x !== null && x !== undefined) o[k] = x; return o; }
+
+function summarise(verdict, c, results) {
+  const total = results.length;
+  if (verdict === 'PASS') return `PASS: all ${total} facts in the draft are backed by a source.`;
+  const bad = results.filter((r) => r.status !== 'backed');
+  const lines = bad.slice(0, 8).map((r) => `- ${r.status.toUpperCase()}: "${r.text}". ${r.note || ''}`.trim());
+  return `HOLD: ${c.backed} of ${total} facts backed, ${c.contradicted} contradicted, ${c.unbacked} not in any source, ${c.inconsistent} inconsistent. Fix these before sending:\n${lines.join('\n')}${bad.length > 8 ? `\n- and ${bad.length - 8} more` : ''}`;
+}
+
+// ---------- receipt: anyone holding the same draft and sources can recompute it ----------
+async function sha256(s) {
+  const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function canonical(draftSha, srcHashes, results, verdict) {
+  return JSON.stringify({ engine: ENGINE, draft: draftSha, sources: srcHashes, verdict,
+    facts: results.map((r) => [r.type, r.start, r.end, r.status, r.evidence ? [r.evidence.sourceId, r.evidence.factStart] : r.conflict ? ['!' + r.conflict.sourceId, r.conflict.factStart] : null]) });
+}
+async function makeReceipt(draft, srcs, results, verdict) {
+  const draftSha = await sha256(draft);
+  const srcHashes = await Promise.all(srcs.map(async (s) => ({ id: s.id, sha256: await sha256(s.text) })));
+  const digest = await sha256(canonical(draftSha, srcHashes, results, verdict));
+  return { engine: ENGINE, verdict, draftSha256: draftSha, sources: srcHashes, digest };
+}
+
+/** verifyReceipt(receipt, draft, sources) -> { ok, reason } : re-runs the check and compares. */
+export async function verifyReceipt(receipt, draft, sources, opts = {}) {
+  if (!receipt || !receipt.digest) return { ok: false, reason: 'No receipt digest given.' };
+  if (receipt.engine !== ENGINE) return { ok: false, reason: `Receipt is from ${receipt.engine}; this is ${ENGINE}.` };
+  const again = await check(draft, sources, opts);
+  if (again.receipt.draftSha256 !== receipt.draftSha256) return { ok: false, reason: 'The draft is not the one this receipt was issued for.' };
+  const changed = receipt.sources.filter((s, i) => again.receipt.sources[i]?.sha256 !== s.sha256).map((s) => s.id);
+  if (changed.length) return { ok: false, reason: `These sources changed since the receipt: ${changed.join(', ')}.` };
+  if (again.receipt.digest !== receipt.digest) return { ok: false, reason: 'Same inputs, different result: the receipt was altered.' };
+  return { ok: true, reason: `Receipt matches: ${again.verdict}, ${again.facts.length} facts.`, verdict: again.verdict };
+}

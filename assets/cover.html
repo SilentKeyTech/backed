@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: 'Tenor Sans'; src: url(../docs/fonts/TenorSans-latin.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; src: url(../docs/fonts/JetBrainsMono-latin-var.woff2) format('woff2'); font-weight: 100 800; }
+html, body { margin: 0; width: 1600px; height: 900px; overflow: hidden; }
+body { background: radial-gradient(900px 520px at 85% 0%, rgba(46,155,255,.22), transparent 60%), radial-gradient(700px 500px at 0% 100%, rgba(34,184,255,.10), transparent 60%), #0a0d14;
+  color: #e7ecf3; font-family: 'Tenor Sans', sans-serif; position: relative; }
+body::after { content: ''; position: absolute; inset: 0; opacity: .05; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.wrap { position: absolute; inset: 70px 80px; display: grid; grid-template-columns: 1fr 640px; gap: 60px; align-items: center; }
+.brand { display: flex; align-items: center; gap: 16px; font-size: 22px; color: #8b97ab; letter-spacing: .06em; margin-bottom: 40px; }
+.brand img { width: 34px; }
+h1 { font-weight: 400; font-size: 132px; line-height: 1; margin: 0 0 26px; letter-spacing: .01em; }
+h2 { font-weight: 400; font-size: 42px; line-height: 1.25; margin: 0 0 34px; color: #cfe3ff; }
+h2 span { color: #22b8ff; }
+.pills { display: flex; gap: 12px; flex-wrap: wrap; }
+.pills span { font: 20px 'JetBrains Mono', monospace; color: #b9c6d8; border: 1px solid #263349; border-radius: 999px; padding: 8px 18px; background: rgba(18,24,38,.8); }
+.card { background: linear-gradient(180deg, #131a29, #0f1522); border: 1px solid #22304a; border-radius: 22px; padding: 30px 32px; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+.verdict { display: flex; align-items: center; gap: 18px; border-radius: 14px; padding: 16px 20px; background: rgba(255,93,108,.16); border: 1px solid rgba(255,93,108,.5); margin-bottom: 22px; }
+.verdict b { font-weight: 400; font-size: 44px; letter-spacing: .1em; color: #ff5d6c; }
+.verdict span { font-size: 21px; color: #dfe6f0; }
+.line { font-size: 25px; line-height: 2.05; color: #c9d2df; }
+mark { font-family: 'JetBrains Mono', monospace; font-size: .9em; color: #fff; border-radius: 6px; padding: 2px 6px; border-bottom: 3px solid; }
+.ok { background: rgba(47,196,141,.16); border-color: #2fc48d; }
+.no { background: rgba(255,93,108,.18); border-color: #ff5d6c; }
+.un { background: rgba(245,176,65,.18); border-color: #f5b041; }
+.q { margin-top: 20px; border-left: 4px solid #2e9bff; background: #0b101a; border-radius: 0 10px 10px 0; padding: 12px 16px; font-size: 20px; color: #d9e0ea; }
+.q em { font-style: normal; font-family: 'JetBrains Mono', monospace; background: rgba(46,155,255,.3); border-radius: 4px; padding: 0 4px; }
+.q small { display: block; color: #8b97ab; font-size: 16px; margin-top: 4px; }
+</style></head>
+<body><div class="wrap">
+  <div>
+    <div class="brand"><img src="../docs/logo.svg" alt="">SILENT KEY TECHNOLOGIES</div>
+    <h1>Backed</h1>
+    <h2>Every fact in an agent's draft,<br><span>backed by a source, or held.</span></h2>
+    <div class="pills"><span>MCP server</span><span>deterministic</span><span>receipts</span><span>runs in the browser</span></div>
+  </div>
+  <div class="card">
+    <div class="verdict"><b>HOLD</b><span>3 facts not backed. Fix before sending.</span></div>
+    <div class="line">240 panels at <mark class="ok">SAR 38.50</mark>, total <mark class="no">SAR 9,420</mark> before VAT. Delivery <mark class="no">Tuesday 21 January</mark>, with a <mark class="un">5%</mark> loyalty discount.</div>
+    <div class="q">Subtotal <em>SAR 9,240</em>.<small>Quotation Q-2291</small></div>
+  </div>
+</div></body></html>

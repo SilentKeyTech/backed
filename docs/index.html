@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backed: every fact in an agent's draft, backed by a source, or held</title>
+<meta name="description" content="A fact gate for AI agents. Before an agent sends anything, Backed checks every price, date, time, percentage, count, code and name against the source documents. Runs in your browser.">
+<meta property="og:title" content="Backed: a fact gate for AI agents">
+<meta property="og:description" content="Every fact in an agent's draft, backed by a source, or held. Deterministic, with a receipt anyone can re-check.">
+<meta property="og:image" content="https://silentkeytech.github.io/backed/cover.png">
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="https://github.com/SilentKeyTech/backed"><img src="logo.svg" alt="" width="30" height="38"><span>Backed</span></a>
+  <p class="tag">Every fact in an agent's draft, backed by a source, or held.</p>
+  <nav><a href="#agents">For agents</a><a href="https://github.com/SilentKeyTech/backed">GitHub</a></nav>
+</header>
+
+<main>
+  <section class="intro">
+    <h1>Your agent wrote the email. <span>Is every number in it true?</span></h1>
+    <p>Backed reads the draft, finds every price, amount, date, time, percentage, count, reference, phone, email, link and name, and looks for each one in the source documents. Each fact comes back <b class="k-ok">backed</b> with the source line, <b class="k-no">contradicted</b> with the line that says otherwise, or <b class="k-un">in no source</b>. One miss and the draft is held. No model decides what is true, and nothing leaves this page.</p>
+    <div class="examples">
+      <button data-ex="bad" class="primary">Load the agent's draft</button>
+      <button data-ex="fixed">Load the corrected draft</button>
+      <button data-ex="clear" class="ghost">Start blank</button>
+    </div>
+  </section>
+
+  <section class="work">
+    <div class="col inputs">
+      <div class="panel">
+        <div class="ph"><h2>Sources</h2><button id="addSrc" class="ghost small">Add source</button></div>
+        <div id="sources"></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><h2>Draft to send</h2><span class="hint">Edit it: the check runs as you type</span></div>
+        <textarea id="draft" spellcheck="false" rows="12" aria-label="Draft"></textarea>
+      </div>
+    </div>
+
+    <div class="col result">
+      <div id="verdict" class="verdict idle"><span class="v-word">Waiting</span><span class="v-line">Load an example or paste a draft and its sources.</span></div>
+      <div class="stats" id="stats">
+        <div><b id="nOk">0</b><span>backed</span></div>
+        <div><b id="nNo">0</b><span>contradicted</span></div>
+        <div><b id="nUn">0</b><span>in no source</span></div>
+        <div><b id="nIn">0</b><span>inconsistent</span></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><h2>The draft, fact by fact</h2><span class="hint">Click any marked value</span></div>
+        <div id="marked" class="marked"></div>
+      </div>
+      <div class="panel" id="detail" hidden></div>
+      <div class="panel" id="list"></div>
+      <details class="panel receipt">
+        <summary><h2>Receipt</h2><code id="digest">none yet</code></summary>
+        <p>SHA-256 of the draft, of each source, and of every verdict with the place it was found. Anyone holding the same draft and sources gets the same digest, so a reviewer can confirm what was checked and that nothing changed since.</p>
+        <pre id="receiptJson"></pre>
+        <button id="copyReceipt" class="ghost small">Copy receipt</button>
+      </details>
+    </div>
+  </section>
+
+  <section class="run" id="run">
+    <h2>A real agent, gated by Backed</h2>
+    <p class="lede">An LLM answers the client from the same two documents. The client's email gets two figures wrong and asks for a discount nobody offered. The agent calls Backed over MCP, and its send tool only opens with a PASS receipt for the exact text being sent. Logged run, <span id="runModel"></span>:</p>
+    <div class="client"><div class="from">The client's email</div><pre id="clientEmail"></pre></div>
+    <ol id="steps" class="steps"></ol>
+  </section>
+
+  <section class="agents" id="agents">
+    <h2>For agents: one call before every send</h2>
+    <div class="cards">
+      <div class="card">
+        <h3>MCP server</h3>
+        <p>Three tools: <code>check_draft</code>, <code>verify_receipt</code>, <code>extract_facts</code>. Zero dependencies, stdio.</p>
+<pre>git clone https://github.com/SilentKeyTech/backed
+claude mcp add backed -- node backed/mcp/server.mjs</pre>
+      </div>
+      <div class="card">
+        <h3>The rule it gives the agent</h3>
+        <p>Call <code>check_draft</code> with the exact text and its sources. <b>PASS</b>: send. <b>HOLD</b>: fix the listed facts from the quoted lines and check again. Never send on HOLD.</p>
+      </div>
+      <div class="card">
+        <h3>JavaScript</h3>
+<pre>import { check } from './src/backed.js';
+const r = await check(draft, sources);
+if (r.verdict !== 'PASS') hold(r.summary);</pre>
+      </div>
+    </div>
+    <p class="limits"><b>What it does not do.</b> It checks values, not opinions or reasoning: "we are the best supplier" is not checked. A value written in words ("nine thousand") is not read yet. Contradictions are found by the words around each value, so read the quoted line before you act on it.</p>
+  </section>
+</main>
+
+<footer>
+  <img src="logo.svg" alt="" width="18" height="23"><span>Silent Key Technologies. Built for Agent Stack 48. Runs entirely in your browser: no upload, no model, no account.</span>
+  <a href="https://github.com/SilentKeyTech/backed">Source on GitHub</a>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

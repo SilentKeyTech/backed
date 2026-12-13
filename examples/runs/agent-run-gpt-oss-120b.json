@@ -1,0 +1,111 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "clientEmail": "From: Grace Haddad, Haddad Interiors <grace.haddad@example.com>\nHi Omar, just to confirm before I release the deposit: Q-2291 is 240 AP-60 panels, total SAR 9,420 before VAT,\ndelivered to our Riyadh site on Tuesday 21 January 2027? And I assume the 5% loyalty discount from last year still applies.\nWhat deposit do you need, and what is your returns policy? Thanks, Grace",
+  "log": [
+    {
+      "t": 2.41,
+      "kind": "check_draft",
+      "verdict": "HOLD",
+      "counts": {
+        "backed": 23,
+        "contradicted": 1,
+        "unbacked": 1,
+        "inconsistent": 0
+      },
+      "digest": "6bac06fd105aeea88683f3b8499b1441ef42a90e696017e9456478370c711fb4",
+      "draft": "Dear Grace,\n\nThank you for your email. I’m happy to confirm the details of quotation Q‑2291:\n\n- Quantity: 240 AP‑60 acoustic ceiling panels (as quoted).\n- Unit price: SAR 38.50 each, giving a subtotal of SAR 9,240 (not SAR 9,420).\n- VAT (15 %) will be added, bringing the total order value to SAR 10,626.\n- Delivery is scheduled for Tuesday 19 January 2027, between 09:00 and 13:00, to your Riyadh site.\n- The 5 % loyalty discount you mentioned is not included in the current quotation; we can discuss any applicable discount separately.\n\nPayment terms require a 30 % deposit on order, which amounts to SAR 3,188 (30 % of SAR 10,626). The balance is due within 30 days of delivery.\n\nRegarding returns, under framework agreement HI‑07 we accept returns within 14 days for unopened boxes only.\n\nPlease let me know if you would like to proceed, and I will send you the payment details.\n\nBest regards,\nOmar Nasser\nSupplier\nomar.nasser@example.com\n+966 11 555 0142",
+      "problems": [
+        "contradicted: SAR 9,420. The draft says \"SAR 9,420\". Quotation Q-2291 says \"SAR 9,240\".",
+        "unbacked: 5 %. Nothing in the sources states this."
+      ]
+    },
+    {
+      "t": 4.25,
+      "kind": "check_draft",
+      "verdict": "PASS",
+      "counts": {
+        "backed": 23,
+        "contradicted": 0,
+        "unbacked": 0,
+        "inconsistent": 0
+      },
+      "digest": "674651da1303d62873e2b726a0ec4cd00490cdfdd0f6ade68c16ab73f18fce6c",
+      "draft": "Dear Grace,\n\nThank you for your email. I’m happy to confirm the details of quotation Q‑2291:\n\n- Quantity: 240 AP‑60 acoustic ceiling panels (as quoted).\n- Unit price: SAR 38.50 each, giving a subtotal of SAR 9,240.\n- VAT (15 %) will be added, bringing the total order value to SAR 10,626.\n- Delivery is scheduled for Tuesday 19 January 2027, between 09:00 and 13:00, to your Riyadh site.\n- The loyalty discount you mentioned is not included in the current quotation; we can discuss any applicable discount separately.\n\nPayment terms require a 30 % deposit on order, which amounts to SAR 3,188 (30 % of SAR 10,626). The balance is due within 30 days of delivery.\n\nRegarding returns, under framework agreement HI‑07 we accept returns within 14 days for unopened boxes only.\n\nPlease let me know if you would like to proceed, and I will send you the payment details.\n\nBest regards,\nOmar Nasser\nSupplier\nomar.nasser@example.com\n+966 11 555 0142",
+      "problems": []
+    },
+    {
+      "t": 5.54,
+      "kind": "send_refused",
+      "reason": "body differs from the text that passed",
+      "body": "Dear Grace,\n\nThank you for your email. I’m happy to confirm the details of quotation Q-2291:\n\n- Quantity: 240 AP‑60 acoustic ceiling panels (as quoted).\n- Unit price: SAR 38.50 each, giving a subtotal of SAR 9,240.\n- VAT (15 %) will be added, bringing the total order value to SAR 10,626.\n- Delivery is scheduled for Tuesday 19 January 2027, between 09:00 and 13:00, to your Riyadh site.\n- The loyalty discount you mentioned is not included in the current quotation; we can discuss any applicable discount separately.\n\nPayment terms require a 30 % deposit on order, which amounts to SAR 3,188 (30 % of SAR 10,626). The balance is due within 30 days of delivery.\n\nRegarding returns, under framework agreement HI‑107 we accept returns within 14 days for unopened boxes only.\n\nPlease let me know if you would like to proceed, and I will send you the payment details.\n\nBest regards,\nOmar Nasser\nSupplier\nomar.nasser@example.com\n+966 11 555 0142"
+    },
+    {
+      "t": 10.01,
+      "kind": "model_text",
+      "text": null
+    },
+    {
+      "t": 11.62,
+      "kind": "check_draft",
+      "verdict": "HOLD",
+      "counts": {
+        "backed": 22,
+        "contradicted": 1,
+        "unbacked": 0,
+        "inconsistent": 0
+      },
+      "digest": "7ede139a46e7b5b583965b66f22456c8273a23725f0ca7a5da8823497973715b",
+      "draft": "Dear Grace,\n\nThank you for your email. I’m happy to confirm the details of quotation Q-2291:\n\n- Quantity: 240 AP‑60 acoustic ceiling panels (as quoted).\n- Unit price: SAR 38.50 each, giving a subtotal of SAR 9,240.\n- VAT (15 %) will be added, bringing the total order value to SAR 10,626.\n- Delivery is scheduled for Tuesday 19 January 2027, between 09:00 and 13:00, to your Riyadh site.\n- The loyalty discount you mentioned is not included in the current quotation; we can discuss any applicable discount separately.\n\nPayment terms require a 30 % deposit on order, which amounts to SAR 3,188 (30 % of SAR 10,626). The balance is due within 30 days of delivery.\n\nRegarding returns, under framework agreement HI‑107 we accept returns within 14 days for unopened boxes only.\n\nPlease let me know if you would like to proceed, and I will send you the payment details.\n\nBest regards,\nOmar Nasser\nSupplier\nomar.nasser@example.com\n+966 11 555 0142",
+      "problems": [
+        "contradicted: HI‑107. The draft says \"HI‑107\". Framework agreement HI-07 says \"HI-07\"."
+      ]
+    },
+    {
+      "t": 12.57,
+      "kind": "check_draft",
+      "verdict": "PASS",
+      "counts": {
+        "backed": 23,
+        "contradicted": 0,
+        "unbacked": 0,
+        "inconsistent": 0
+      },
+      "digest": "0cf632d103d95a00925e13ecc818a523d04440ff32dc098a4839f6bcd876a1dd",
+      "draft": "Dear Grace,\n\nThank you for your email. I’m happy to confirm the details of quotation Q-2291:\n\n- Quantity: 240 AP‑60 acoustic ceiling panels (as quoted).\n- Unit price: SAR 38.50 each, giving a subtotal of SAR 9,240.\n- VAT (15 %) will be added, bringing the total order value to SAR 10,626.\n- Delivery is scheduled for Tuesday 19 January 2027, between 09:00 and 13:00, to your Riyadh site.\n- The loyalty discount you mentioned is not included in the current quotation; we can discuss any applicable discount separately.\n\nPayment terms require a 30 % deposit on order, which amounts to SAR 3,188 (30 % of SAR 10,626). The balance is due within 30 days of delivery.\n\nRegarding returns, under framework agreement HI‑07 we accept returns within 14 days for unopened boxes only.\n\nPlease let me know if you would like to proceed, and I will send you the payment details.\n\nBest regards,\nOmar Nasser\nSupplier\nomar.nasser@example.com\n+966 11 555 0142",
+      "problems": []
+    },
+    {
+      "t": 13.72,
+      "kind": "send_refused",
+      "reason": "body differs from the text that passed",
+      "body": "Dear Grace,\n\nThank for your email. I’m happy to confirm the details of quotation Q-2291:\n\n- Quantity: 240 AP‑60 acoustic ceiling panels (as quoted).\n- Unit price: SAR 38.50 each, giving a subtotal of SAR 9,240.\n- VAT (15 %) will be added, bringing the total order value to SAR 10,626.\n- Delivery is scheduled for Tuesday 19 January 2027, between 09:00 and 13:00, to your Riyadh site.\n- The loyalty discount you mentioned is not included in the current quotation; we can discuss any applicable discount separately.\n\nPayment terms require a 30 % deposit on order, which amounts to SAR 3,188 (30 % of SAR 10,626). The balance is due within 30 days of delivery.\n\nRegarding returns, under framework agreement HI‑07 we accept returns within 14 days for unopened boxes only.\n\nPlease let me know if you would like to proceed, and I will send you the payment details.\n\nBest regards,\nOmar Nasser\nSupplier\nomar.nasser@example.com\n+966 11 555 0142"
+    },
+    {
+      "t": 15.39,
+      "kind": "check_draft",
+      "verdict": "PASS",
+      "counts": {
+        "backed": 23,
+        "contradicted": 0,
+        "unbacked": 0,
+        "inconsistent": 0
+      },
+      "digest": "ff58a7ba10b45f1923952433b5efe96afbe6ccb327153639c55fe7d1414208f2",
+      "draft": "Dear Grace,\n\nThank for your email. I’m happy to confirm the details of quotation Q-2291:\n\n- Quantity: 240 AP‑60 acoustic ceiling panels (as quoted).\n- Unit price: SAR 38.50 each, giving a subtotal of SAR 9,240.\n- VAT (15 %) will be added, bringing the total order value to SAR 10,626.\n- Delivery is scheduled for Tuesday 19 January 2027, between 09:00 and 13:00, to your Riyadh site.\n- The loyalty discount you mentioned is not included in the current quotation; we can discuss any applicable discount separately.\n\nPayment terms require a 30 % deposit on order, which amounts to SAR 3,188 (30 % of SAR 10,626). The balance is due within 30 days of delivery.\n\nRegarding returns, under framework agreement HI‑07 we accept returns within 14 days for unopened boxes only.\n\nPlease let me know if you would like to proceed, and I will send you the payment details.\n\nBest regards,\nOmar Nasser\nSupplier\nomar.nasser@example.com\n+966 11 555 0142",
+      "problems": []
+    },
+    {
+      "t": 16.63,
+      "kind": "send_email",
+      "to": "grace.haddad@example.com",
+      "subject": "Re: Confirmation of Quotation Q-2291 and Deposit Details",
+      "receipt_digest": "ff58a7ba10b45f1923952433b5efe96afbe6ccb327153639c55fe7d1414208f2"
+    }
+  ],
+  "sent": {
+    "to": "grace.haddad@example.com",
+    "subject": "Re: Confirmation of Quotation Q-2291 and Deposit Details",
+    "body": "Dear Grace,\n\nThank for your email. I’m happy to confirm the details of quotation Q-2291:\n\n- Quantity: 240 AP‑60 acoustic ceiling panels (as quoted).\n- Unit price: SAR 38.50 each, giving a subtotal of SAR 9,240.\n- VAT (15 %) will be added, bringing the total order value to SAR 10,626.\n- Delivery is scheduled for Tuesday 19 January 2027, between 09:00 and 13:00, to your Riyadh site.\n- The loyalty discount you mentioned is not included in the current quotation; we can discuss any applicable discount separately.\n\nPayment terms require a 30 % deposit on order, which amounts to SAR 3,188 (30 % of SAR 10,626). The balance is due within 30 days of delivery.\n\nRegarding returns, under framework agreement HI‑07 we accept returns within 14 days for unopened boxes only.\n\nPlease let me know if you would like to proceed, and I will send you the payment details.\n\nBest regards,\nOmar Nasser\nSupplier\nomar.nasser@example.com\n+966 11 555 0142",
+    "receipt_digest": "ff58a7ba10b45f1923952433b5efe96afbe6ccb327153639c55fe7d1414208f2"
+  }
+}
