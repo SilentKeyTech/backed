@@ -1,5 +1,7 @@
 # Backed
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/silentkeytech-backed-tk3nfz?v=303a9cb69b9e45781c0fe23c5fc0b128)](https://m8ven.ai/mcp/silentkeytech-backed-tk3nfz?s=readme)
+
 **Every fact in an AI agent's draft, backed by a source, or held.**
 
 Agents now write the emails, quotes and replies that go out to clients. The dangerous mistakes are not the clumsy sentences, they are the numbers: a total with two digits swapped, a delivery date that moved, a discount the client asked for and nobody offered, a returns window from last year's contract. A model checking a model does not catch these reliably, and nobody re-reads every figure.
