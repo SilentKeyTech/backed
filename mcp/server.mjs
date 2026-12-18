@@ -32,7 +32,7 @@ const TOOLS = [
       year: { type: 'integer', description: 'Year to assume for dates written without one (default: the year most used in the sources)' },
       names: { type: 'boolean', description: 'Also check personal and place names (default true)' },
     } },
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'verify_receipt',
@@ -42,14 +42,14 @@ const TOOLS = [
       receipt: { type: 'object', description: 'The receipt object returned by check_draft' },
       draft: { type: 'string' }, sources: SOURCE_SCHEMA, year: { type: 'integer' },
     } },
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'extract_facts',
     title: 'List the checkable facts in a text',
     description: 'Lists every value Backed would check in a text (type, exact text, position). Useful to see what a draft commits you to.',
     inputSchema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } },
-    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
 ];
 
