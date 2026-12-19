@@ -74,7 +74,11 @@ function render(report) {
     const why = f.status === 'backed' ? `"${f.evidence.quote}" (${f.evidence.sourceTitle})` : f.note + (f.conflict ? ` Source line: "${f.conflict.quote}"` : '');
     lines.push(`${mark}${f.type} "${f.text}": ${why}`);
   }
-  lines.push('', `Receipt ${report.receipt.digest} (${report.receipt.engine})`);
+  for (const c of report.claims || []) {
+    if (c.status === 'backed') continue;
+    lines.push(`${c.status === 'contradicted' ? 'NO  ' : '??  '}sentence "${c.text}": ${c.note}`);
+  }
+  lines.push('', `Outcome ${report.outcome}. Receipt ${report.receipt.digest} (${report.receipt.engine})`);
   return lines.join('\n');
 }
 

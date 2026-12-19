@@ -64,9 +64,12 @@ function paint() {
   const r = state.report, c = r.counts, total = r.facts.length;
   const v = $('#verdict');
   v.className = 'verdict ' + (r.verdict === 'PASS' ? 'pass' : 'hold');
-  v.innerHTML = r.verdict === 'PASS'
+  const turned = (r.claims || []).filter((x) => x.status !== 'backed').length;
+  v.innerHTML = r.outcome === 'PASS'
     ? `<span class="v-word">PASS</span><span class="v-line">All ${total} facts are backed by a source line. Safe to send.</span>`
-    : `<span class="v-word">HOLD</span><span class="v-line">${total - c.backed} of ${total} facts are not backed. The agent must fix them before anything is sent.</span>`;
+    : r.outcome === 'NOT_VERIFIED'
+      ? `<span class="v-word">NOT VERIFIED</span><span class="v-line">Nothing in this draft could be checked against the sources. A person has to read it.</span>`
+      : `<span class="v-word">${r.outcome === 'REVIEW_REQUIRED' ? 'REVIEW' : 'HOLD'}</span><span class="v-line">${total - c.backed} of ${total} facts are not backed${turned ? `, and ${turned} sentence${turned > 1 ? 's change' : ' changes'} what the source says` : ''}. ${r.outcome === 'REVIEW_REQUIRED' ? 'A person has to confirm them' : 'The agent must fix them'} before anything is sent.</span>`;
   $('#nOk').textContent = c.backed; $('#nNo').textContent = c.contradicted + (c.conflicting || 0); $('#nUn').textContent = c.unbacked + (c.ambiguous || 0); $('#nIn').textContent = c.inconsistent;
 
   const draft = $('#draft').value;

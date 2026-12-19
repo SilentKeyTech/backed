@@ -17,9 +17,20 @@ Backed is a fact gate an agent calls before it sends anything. It reads the draf
 | **conflicting** | two current sources state different values for the same thing; a person decides |
 | **other context** (`ambiguous`) | the value is in a source, but said about something else (a delivery fee quoted as a unit price) |
 
-Numbers carry their unit, so "30 days" is not backed by "30 months". A source marked `superseded: true` (an old revision) can show that the draft is out of date but never backs it. PASS covers the values Backed extracts; claims made in plain words are not checked, and a draft with no such values passes with a summary that says nothing in it was verified.
+Numbers carry their unit, so "30 days" is not backed by "30 months". A figure stated for another site, building, phase or lot (`Site A` against `Site B`) never backs the draft. Arabic-Indic digits (`٣٨`) and riyal written in Arabic (`ريال سعودي`, `ر.س`) are read like their Western forms. A source marked `superseded: true` (an old revision) can show that the draft is out of date but never backs it.
 
-One fact that is not backed and the whole draft is **HOLD**. Every check returns a **receipt**: SHA-256 of the draft, of each source, and of every verdict. Anyone holding the same draft and sources can recompute it, so a reviewer can confirm exactly what was checked and that nothing changed afterwards.
+Each sentence of the draft is also set against the source line that holds most of its words. If the draft drops a "not", turns "may not" into "may", or leaves out the condition a term hangs on ("subject to approval of the final inspection report"), the sentence is flagged even when every figure in it is right. This works in English and Arabic (`لا يجوز`, `بشرط`).
+
+Every check ends in one of four outcomes:
+
+| Outcome | Meaning |
+|---|---|
+| **PASS** | Every value, and every sentence Backed could match to a source line, agrees with the sources |
+| **HOLD** | Something contradicts a source, or is in none |
+| **REVIEW_REQUIRED** | The sources disagree, or a value or condition may not apply here; a person decides |
+| **NOT_VERIFIED** | Backed found nothing it could check, so nothing was verified |
+
+`verdict` stays two-valued for send gates: it is `PASS` only when the outcome is PASS, and `HOLD` otherwise. Every check returns a **receipt**: SHA-256 of the draft, of each source, and of every verdict. Anyone holding the same draft and sources can recompute it, so a reviewer can confirm exactly what was checked and that nothing changed afterwards.
 
 No model decides what is true. The check is deterministic, runs in milliseconds, and has no dependencies, so it runs in the browser, in Node, and as an MCP server.
 
@@ -86,7 +97,8 @@ if (report.verdict !== 'PASS') throw new Error(report.summary);
 
 ## What it does not do
 
-- It checks values, not claims in prose: "we are the fastest supplier" is not checked.
+- It checks values, and sentences that closely follow a source line. Claims in prose with no matching source line ("we are the fastest supplier") are not checked.
+- Meaning changes are found from negations, permissions and conditions, plus opposites built with un-, non- and in-. A reworded clause that changes meaning in other words can still pass, so contract decisions still need a person.
 - Numbers written in words above twenty ("nine thousand") are not read yet.
 - Contradictions are found from the words around a value. Read the quoted line before you act on it; that is why every verdict carries one.
 - Names are checked by presence only.

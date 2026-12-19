@@ -65,10 +65,11 @@ test('two sources that disagree about the same thing are held', async () => {
   assert.equal(fact(r, 'SAR 500').status, 'conflicting');
 });
 
-test('a draft with no checkable fact passes but says that nothing was verified', async () => {
+test('a draft with no checkable fact is NOT_VERIFIED and does not open a send gate', async () => {
   const r = await check('We look forward to working with you.', [quote]);
   assert.equal(r.facts.length, 0);
-  assert.equal(r.verdict, 'PASS');
+  assert.equal(r.outcome, 'NOT_VERIFIED');
+  assert.equal(r.verdict, 'HOLD');
   assert.equal(r.coverage.facts, 0);
   assert.match(r.summary, /nothing in it was verified/i);
 });
