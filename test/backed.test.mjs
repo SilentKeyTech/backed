@@ -17,7 +17,7 @@ test('the planted mistakes are all held, each for the right reason', async () =>
   const returns = r.facts.filter((f) => f.text === '30').pop();
   assert.equal(returns.status, 'contradicted');
   assert.equal(returns.conflict.factText, '14');
-  assert.deepEqual(r.counts, { backed: 11, contradicted: 4, unbacked: 1, inconsistent: 0 });
+  assert.deepEqual(r.counts, { backed: 11, contradicted: 4, conflicting: 0, ambiguous: 0, unbacked: 1, inconsistent: 0 });
 });
 
 test('the corrected draft passes, with a quote for every fact', async () => {

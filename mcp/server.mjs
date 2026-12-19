@@ -14,6 +14,7 @@ const SOURCE_SCHEMA = {
     title: { type: 'string' },
     text: { type: 'string', description: 'Full text of the source' },
     path: { type: 'string', description: 'Local text file to read instead of text' },
+    superseded: { type: 'boolean', description: 'True for an old revision: it can show the draft is out of date, but never backs it' },
   } },
 };
 
@@ -23,8 +24,9 @@ const TOOLS = [
     title: 'Check a draft against its sources',
     description: 'Call this BEFORE you send, post or file any text you wrote from documents. It finds every price, amount, date, time, ' +
       'percentage, count, reference code, phone, email, link and name in the draft and looks for each one in the sources. ' +
-      'Verdict PASS means every fact is backed by a quoted source line. HOLD means at least one fact is contradicted by a source, ' +
-      'is in no source, or is a weekday that does not match its date: fix those facts and call again. Never send on HOLD. ' +
+      'Verdict PASS means every fact is backed by a quoted source line or worked out from source figures. HOLD means at least one fact is contradicted by a source, ' +
+      'is in no source, is only stated about something else, is one the sources disagree on, or is a weekday that does not match its date: fix those facts and call again. Never send on HOLD. ' +
+      'PASS covers only the values listed; claims made in plain words are not checked. ' +
       'Deterministic: no model decides what is true. Returns a receipt a person can re-check with verify_receipt.',
     inputSchema: { type: 'object', required: ['draft', 'sources'], properties: {
       draft: { type: 'string', description: 'The exact text you intend to send' },
@@ -59,7 +61,7 @@ function loadSources(sources) {
     if (typeof s.text === 'string') return s;
     if (typeof s.path === 'string') {
       if (statSync(s.path).size > 4 << 20) throw new Error(`${s.path} is over 4 MB`);
-      return { id: s.id ?? s.path, title: s.title ?? s.path, text: readFileSync(s.path, 'utf8') };
+      return { id: s.id ?? s.path, title: s.title ?? s.path, text: readFileSync(s.path, 'utf8'), superseded: s.superseded === true };
     }
     throw new Error(`source ${i + 1} has neither text nor path`);
   });
@@ -68,7 +70,7 @@ function loadSources(sources) {
 function render(report) {
   const lines = [report.summary, ''];
   for (const f of report.facts) {
-    const mark = { backed: 'OK  ', contradicted: 'NO  ', unbacked: '??  ', inconsistent: '!!  ' }[f.status];
+    const mark = { backed: 'OK  ', contradicted: 'NO  ', conflicting: 'NO  ', ambiguous: '??  ', unbacked: '??  ', inconsistent: '!!  ' }[f.status];
     const why = f.status === 'backed' ? `"${f.evidence.quote}" (${f.evidence.sourceTitle})` : f.note + (f.conflict ? ` Source line: "${f.conflict.quote}"` : '');
     lines.push(`${mark}${f.type} "${f.text}": ${why}`);
   }

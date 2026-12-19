@@ -14,6 +14,10 @@ Backed is a fact gate an agent calls before it sends anything. It reads the draf
 | **contradicted** | a source says something else about the same thing, with that line quoted |
 | **in no source** | nothing in the sources states it |
 | **inconsistent** | a weekday that does not fall on its date |
+| **conflicting** | two current sources state different values for the same thing; a person decides |
+| **other context** (`ambiguous`) | the value is in a source, but said about something else (a delivery fee quoted as a unit price) |
+
+Numbers carry their unit, so "30 days" is not backed by "30 months". A source marked `superseded: true` (an old revision) can show that the draft is out of date but never backs it. PASS covers the values Backed extracts; claims made in plain words are not checked, and a draft with no such values passes with a summary that says nothing in it was verified.
 
 One fact that is not backed and the whole draft is **HOLD**. Every check returns a **receipt**: SHA-256 of the draft, of each source, and of every verdict. Anyone holding the same draft and sources can recompute it, so a reviewer can confirm exactly what was checked and that nothing changed afterwards.
 

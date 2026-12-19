@@ -3,7 +3,7 @@ import { sources as exSources, badDraft, fixedDraft } from './example.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const LABEL = { backed: 'backed', contradicted: 'contradicted', unbacked: 'in no source', inconsistent: 'inconsistent' };
+const LABEL = { backed: 'backed', contradicted: 'contradicted', conflicting: 'sources disagree', ambiguous: 'other context', unbacked: 'in no source', inconsistent: 'inconsistent' };
 let state = { sources: [], report: null, sel: null };
 
 function renderSources() {
@@ -67,7 +67,7 @@ function paint() {
   v.innerHTML = r.verdict === 'PASS'
     ? `<span class="v-word">PASS</span><span class="v-line">All ${total} facts are backed by a source line. Safe to send.</span>`
     : `<span class="v-word">HOLD</span><span class="v-line">${total - c.backed} of ${total} facts are not backed. The agent must fix them before anything is sent.</span>`;
-  $('#nOk').textContent = c.backed; $('#nNo').textContent = c.contradicted; $('#nUn').textContent = c.unbacked; $('#nIn').textContent = c.inconsistent;
+  $('#nOk').textContent = c.backed; $('#nNo').textContent = c.contradicted + (c.conflicting || 0); $('#nUn').textContent = c.unbacked + (c.ambiguous || 0); $('#nIn').textContent = c.inconsistent;
 
   const draft = $('#draft').value;
   let html = '', at = 0;

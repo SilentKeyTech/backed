@@ -2,7 +2,7 @@
 // Deterministic. No model decides what is true. Runs in the browser and in Node 20+.
 // Silent Key Technologies, Agent Stack 48 (11 to 13 Dec 2026).
 
-export const ENGINE = 'backed@0.1.0';
+export const ENGINE = 'backed@0.2.0';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH_RE = '(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
@@ -43,6 +43,8 @@ function sentences(text) {
 }
 const sentenceAt = (sents, pos) => sents.find((s) => pos >= s.start && pos < s.end) || { start: pos, end: pos, text: '' };
 const words = (s) => (s.toLowerCase().match(/[a-zÀ-ɏ؀-ۿ][a-zÀ-ɏ؀-ۿ'-]+/g) || []).filter((w) => w.length > 2 && !STOP.has(w));
+// Units say what a number counts. They are compared, not scored as context: "30 days" and "30 months" differ.
+const UNITS = new Set(['day', 'week', 'month', 'year', 'hour', 'minute', 'working']);
 function stem(w) { return w.replace(/'s$/, '').replace(/(ies)$/, 'y').replace(/(es|s)$/, '').replace(/(ing|ed)$/, ''); }
 
 function toAmount(num, suffix) {
@@ -172,7 +174,8 @@ export function extractFacts(original, opts = {}) {
     const cut = a.search(/[,;:)]/); if (cut >= 0) a = a.slice(0, cut);
     const before = words(b).slice(-3);
     const after = words(a).slice(0, 3);
-    f.near = new Set([...before, ...after].map(stem));
+    f.unit = after.length && UNITS.has(stem(after[0])) ? stem(after[0] === 'working' && after[1] ? after[1] : after[0]) : null;
+    f.near = new Set([...before, ...after].map(stem).filter((w) => !UNITS.has(w)));
     f.context = new Set(words(sent.text.slice(0, f.start - sent.start) + ' ' + sent.text.slice(f.end - sent.start)).map(stem));
     f.text = original.slice(f.start, f.end);
     f.sentence = { ...sent, text: original.slice(sent.start, sent.end) };
@@ -189,7 +192,7 @@ function same(a, b) {
       if (b.type === 'money') return Math.abs(va.amount - vb.amount) < 0.005 && (!va.cur || !vb.cur || va.cur === vb.cur);
       return false;
     case 'percent': return b.type === 'percent' && Math.abs(va.amount - vb.amount) < 1e-9;
-    case 'number': return NUMERIC.has(b.type) && Math.abs(va.amount - vb.amount) < 1e-9;
+    case 'number': return NUMERIC.has(b.type) && Math.abs(va.amount - vb.amount) < 1e-9 && !(a.unit && b.unit && a.unit !== b.unit);
     case 'date': return b.type === 'date' && va.d === vb.d && va.mo === vb.mo && (va.y == null || vb.y == null || va.y === vb.y);
     case 'time':
       if (b.type !== 'time') return false;
@@ -267,25 +270,32 @@ function derive(df, pool) {
 // ---------- the check ----------
 /**
  * check(draft, sources, opts) -> report
- * draft: string. sources: [{ id, title?, text }]. opts: { year?, names?: boolean, minScore?: number }
+ * draft: string. sources: [{ id, title?, text, superseded? }]. opts: { year?, names?: boolean, minScore?: number, strictContext?: boolean }
+ *
+ * A source marked superseded (an old revision) can show that the draft is out of
+ * date, but can never back it. With strictContext (the default), a price, count,
+ * percentage or date that a source states only about something else is held as
+ * "ambiguous" rather than backed.
  */
 export async function check(draft, sources, opts = {}) {
   if (typeof draft !== 'string' || !draft.trim()) throw new Error('draft must be a non-empty string');
   if (!Array.isArray(sources) || !sources.length) throw new Error('give at least one source: [{ id, text }]');
-  const srcs = sources.map((s, i) => ({ id: String(s.id ?? `source-${i + 1}`), title: s.title, text: String(s.text ?? '') }));
+  const srcs = sources.map((s, i) => ({ id: String(s.id ?? `source-${i + 1}`), title: s.title, text: String(s.text ?? ''), superseded: s.superseded === true }));
   const minScore = opts.minScore ?? 4;
+  const strict = opts.strictContext !== false;
   const draftFacts = extractFacts(draft, opts);
   const srcFacts = srcs.map((s) => ({ src: s, facts: extractFacts(s.text, { ...opts, names: false }) }));
   const years = srcFacts.flatMap((x) => x.facts.filter((f) => f.type === 'date' && f.value.y).map((f) => f.value.y));
   const year = opts.year ?? (years.length ? mode(years) : null);
 
   // values a worked-out figure may be built from: every number in the sources, then every draft value already backed
-  const pool = srcFacts.flatMap(({ src, facts }) => facts.filter((f) => NUMERIC.has(f.type)).map((f) => ({ f, src, quote: quoteOf(src, f) })));
+  const pool = srcFacts.filter(({ src }) => !src.superseded).flatMap(({ src, facts }) => facts.filter((f) => NUMERIC.has(f.type)).map((f) => ({ f, src, quote: quoteOf(src, f) })));
   const results = draftFacts.map((df, i) => {
     const r = { id: `f${i + 1}`, type: df.type, text: df.text, start: df.start, end: df.end, value: plain(df.value), status: 'unbacked', evidence: null, conflict: null, note: null };
     const wd = weekdayCheck(df, year);
     if (df.type === 'name') {
       for (const { src } of srcFacts) {
+        if (src.superseded) continue;
         const at = src.text.toLowerCase().indexOf(df.value.norm);
         if (at >= 0 && wordBounded(src.text, at, df.value.norm.length)) {
           const sents = sentences(src.text);
@@ -297,38 +307,66 @@ export async function check(draft, sources, opts = {}) {
       if (r.status !== 'backed') r.note = 'This name does not appear in any source.';
       return r;
     }
-    // 1. the same value in a source, in the context that agrees best
-    let best = null, rival = null;
+    // 1. the same value in a source, in the context that agrees best; an old revision only counts as a warning
+    let best = null, rival = null, stale = null, worked = null;
     for (const { src, facts } of srcFacts) for (const sf of facts) {
       if (same(df, sf)) {
         const sc = score(df, sf);
-        if (!best || sc > best.sc) best = { src, sf, sc };
-      } else if (comparable(df, sf)) {
+        if (src.superseded) { if (!stale || sc > stale.sc) stale = { src, sf, sc }; }
+        else if (!best || sc > best.sc) best = { src, sf, sc };
+      } else if (comparable(df, sf) && !src.superseded) {
         // 2. a different value of the same kind, said about the same thing
-        const sc = score(df, sf) + (nearMiss(df, sf) ? 5 : 0);
-        if (!rival || sc > rival.sc) rival = { src, sf, sc };
+        const raw = score(df, sf);
+        const sc = raw + (nearMiss(df, sf) ? 5 : 0);
+        if (!rival || sc > rival.sc) rival = { src, sf, sc, raw };
       }
     }
     const rivalCounts = rival && rival.sc >= minScore;
     // A specific value (a price, a date, a reference, 240 or 38.5) found in a source is backed.
     // A common small number (30, 5%) is only backed if no source says something else about the same thing.
     const specific = !['number', 'percent'].includes(df.type) || df.value.amount >= 100 || !Number.isInteger(df.value.amount);
-    if (best && (specific || !(rivalCounts && rival.sc >= best.sc + 3))) {
+    // The source states the value, but none of the words around it match the draft's.
+    const offContext = best && best.sc === 0 && df.near.size > 0 && best.sf.near.size > 0;
+    const highRisk = strict && ['money', 'percent', 'number', 'date'].includes(df.type);
+    const name = (x) => x.src.title || x.src.id;
+    if (best && rivalCounts && rival.raw >= minScore && rival.raw >= best.sc && rival.src.id !== best.src.id && best.sc >= minScore) {
+      // 3. two current sources say different things about the same thing: a person has to decide
+      r.status = 'conflicting';
+      r.evidence = quoteOf(best.src, best.sf);
+      r.conflict = quoteOf(rival.src, rival.sf);
+      r.note = `The sources disagree: ${name(best)} says "${best.sf.text}", ${name(rival)} says "${rival.sf.text}".`;
+    } else if (best && (specific || !(rivalCounts && rival.sc >= best.sc + 3)) && !(highRisk && rivalCounts && rival.sc >= best.sc + 3) && !(highRisk && offContext)) {
       r.status = 'backed';
       r.evidence = quoteOf(best.src, best.sf);
       if (best.sc === 0 && (df.type === 'number' || df.type === 'percent')) r.note = 'The value is in a source, but in a different context. Read the quote.';
     } else if (rivalCounts) {
       r.status = 'contradicted';
       r.conflict = quoteOf(rival.src, rival.sf);
-      r.note = `The draft says "${df.text}". ${rival.src.title || rival.src.id} says "${rival.sf.text}".` +
-        (best ? ` "${df.text}" appears in ${best.src.title || best.src.id}, but about something else.` : '');
+      r.note = `The draft says "${df.text}". ${name(rival)} says "${rival.sf.text}".` +
+        (best ? ` "${df.text}" appears in ${name(best)}, but about something else.` : '') +
+        (stale && !best ? ` "${df.text}" is only in ${name(stale)}, which is superseded.` : '');
+    } else if (best && highRisk && offContext && (df.type === 'money' || df.type === 'number') && (worked = derive(df, pool))) {
+      const d = worked;
+      r.status = 'backed';
+      r.derived = { formula: d.formula, from: d.from.map((x) => x.quote) };
+      r.evidence = d.from[0].quote;
+      r.note = `Worked out: ${d.formula}. Arithmetic on source figures, not a statement in a source.`;
+    } else if (best && highRisk && offContext) {
+      // 4. the value is in a source, but said about something else, and nothing says what the right value is
+      r.status = 'ambiguous';
+      r.evidence = quoteOf(best.src, best.sf);
+      if (rival && rival.sc > best.sc) r.conflict = quoteOf(rival.src, rival.sf);
+      r.note = `"${df.text}" is in ${name(best)}, but about something else. Read the quote and confirm it applies here.`;
     } else {
       const d = (df.type === 'money' || df.type === 'number') ? derive(df, pool) : null;
       if (d) {
         r.status = 'backed';
         r.derived = { formula: d.formula, from: d.from.map((x) => x.quote) };
         r.evidence = d.from[0].quote;
-        r.note = `Worked out: ${d.formula}.`;
+        r.note = `Worked out: ${d.formula}. Arithmetic on source figures, not a statement in a source.`;
+      } else if (stale) {
+        r.note = `"${df.text}" is only in ${name(stale)}, which is superseded.`;
+        r.conflict = quoteOf(stale.src, stale.sf);
       } else r.note = 'Nothing in the sources states this.';
     }
     if (r.status === 'backed' && NUMERIC.has(df.type) && df.type !== 'percent') {
@@ -341,11 +379,13 @@ export async function check(draft, sources, opts = {}) {
     return r;
   });
 
-  const counts = { backed: 0, contradicted: 0, unbacked: 0, inconsistent: 0 };
+  const counts = { backed: 0, contradicted: 0, conflicting: 0, ambiguous: 0, unbacked: 0, inconsistent: 0 };
   for (const r of results) counts[r.status]++;
-  const verdict = counts.contradicted + counts.unbacked + counts.inconsistent === 0 ? 'PASS' : 'HOLD';
+  const verdict = results.every((r) => r.status === 'backed') ? 'PASS' : 'HOLD';
   const receipt = await makeReceipt(draft, srcs, results, verdict);
-  return { verdict, counts, facts: results, receipt, summary: summarise(verdict, counts, results) };
+  // What the check covered: only the values Backed can extract. Claims in plain words are not checked.
+  const coverage = { facts: results.length, byType: results.reduce((o, r) => ((o[r.type] = (o[r.type] || 0) + 1), o), {}), derived: results.filter((r) => r.derived).length };
+  return { verdict, counts, coverage, facts: results, receipt, summary: summarise(verdict, counts, results) };
 }
 
 function wordBounded(text, at, len) {
@@ -357,10 +397,12 @@ function plain(v) { const o = {}; for (const [k, x] of Object.entries(v)) if (x 
 
 function summarise(verdict, c, results) {
   const total = results.length;
-  if (verdict === 'PASS') return `PASS: all ${total} facts in the draft are backed by a source.`;
+  if (verdict === 'PASS' && total === 0) return 'PASS: Backed found no price, date, number, reference or name in this draft, so nothing in it was verified. Claims made in plain words are outside what Backed checks.';
+  if (verdict === 'PASS') return `PASS: all ${total} facts in the draft are backed by a source. Claims made in plain words are outside what Backed checks.`;
   const bad = results.filter((r) => r.status !== 'backed');
   const lines = bad.slice(0, 8).map((r) => `- ${r.status.toUpperCase()}: "${r.text}". ${r.note || ''}`.trim());
-  return `HOLD: ${c.backed} of ${total} facts backed, ${c.contradicted} contradicted, ${c.unbacked} not in any source, ${c.inconsistent} inconsistent. Fix these before sending:\n${lines.join('\n')}${bad.length > 8 ? `\n- and ${bad.length - 8} more` : ''}`;
+  const extra = (c.conflicting ? `, ${c.conflicting} where the sources disagree` : '') + (c.ambiguous ? `, ${c.ambiguous} found only in another context` : '');
+  return `HOLD: ${c.backed} of ${total} facts backed, ${c.contradicted} contradicted, ${c.unbacked} not in any source, ${c.inconsistent} inconsistent${extra}. Fix these before sending:\n${lines.join('\n')}${bad.length > 8 ? `\n- and ${bad.length - 8} more` : ''}`;
 }
 
 // ---------- receipt: anyone holding the same draft and sources can recompute it ----------
@@ -374,7 +416,7 @@ function canonical(draftSha, srcHashes, results, verdict) {
 }
 async function makeReceipt(draft, srcs, results, verdict) {
   const draftSha = await sha256(draft);
-  const srcHashes = await Promise.all(srcs.map(async (s) => ({ id: s.id, sha256: await sha256(s.text) })));
+  const srcHashes = await Promise.all(srcs.map(async (s) => ({ id: s.id, sha256: await sha256(s.text), ...(s.superseded ? { superseded: true } : {}) })));
   const digest = await sha256(canonical(draftSha, srcHashes, results, verdict));
   return { engine: ENGINE, verdict, draftSha256: draftSha, sources: srcHashes, digest };
 }
