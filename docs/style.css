@@ -69,15 +69,15 @@ textarea:focus, input:focus { outline: 1px solid var(--accent); border-color: va
 .marked { white-space: pre-wrap; font-size: 15.5px; line-height: 1.9; color: #c9d2df; }
 .marked mark { color: #fff; border-radius: 5px; padding: 1px 3px; cursor: pointer; font-family: var(--mono); font-size: .9em; border-bottom: 2px solid; }
 .marked mark.backed { background: var(--ok-bg); border-color: var(--ok); }
-.marked mark.contradicted { background: var(--no-bg); border-color: var(--no); }
-.marked mark.unbacked { background: var(--un-bg); border-color: var(--un); }
+.marked mark.contradicted, .marked mark.conflicting { background: var(--no-bg); border-color: var(--no); }
+.marked mark.unbacked, .marked mark.ambiguous { background: var(--un-bg); border-color: var(--un); }
 .marked mark.inconsistent { background: var(--in-bg); border-color: var(--in); }
 .marked mark.sel { outline: 2px solid var(--accent2); outline-offset: 1px; }
 
 #detail h3, #list h3 { font-weight: 400; margin: 0 0 6px; font-size: 16px; }
 .pill { display: inline-block; font: 12px var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; margin-right: 8px; vertical-align: 2px; }
-.pill.backed { background: var(--ok-bg); color: var(--ok); } .pill.contradicted { background: var(--no-bg); color: var(--no); }
-.pill.unbacked { background: var(--un-bg); color: var(--un); } .pill.inconsistent { background: var(--in-bg); color: var(--in); }
+.pill.backed { background: var(--ok-bg); color: var(--ok); } .pill.contradicted, .pill.conflicting { background: var(--no-bg); color: var(--no); }
+.pill.unbacked, .pill.ambiguous { background: var(--un-bg); color: var(--un); } .pill.inconsistent { background: var(--in-bg); color: var(--in); }
 blockquote { margin: 10px 0 4px; padding: 10px 14px; border-left: 3px solid var(--accent); background: rgba(11, 16, 26, .7); border-radius: 0 8px 8px 0; color: #d9e0ea; }
 blockquote em { font-style: normal; color: #fff; background: rgba(46, 155, 255, .28); border-radius: 4px; padding: 0 3px; font-family: var(--mono); font-size: .92em; }
 .from { color: var(--mute); font-size: 13px; }
