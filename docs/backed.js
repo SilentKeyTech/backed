@@ -9,6 +9,8 @@ const MONTH_RE = '(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|Ju
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const DAY_RE = '(Sun(?:day)?|Mon(?:day)?|Tue(?:s(?:day)?)?|Wed(?:nesday)?|Thu(?:rs(?:day)?)?|Fri(?:day)?|Sat(?:urday)?)';
 const CUR_SYM = { $: 'USD', '€': 'EUR', '£': 'GBP' };
+// Saudi riyal written in Arabic: ريال, ريالات, ريال سعودي, ر.س
+const AR_SAR = '\u0631\u064a\u0627\u0644(?:\u0627\u062a)?(?:\\s?\u0633\u0639\u0648\u062f\u064a)?|\u0631\\.\\s?\u0633\\.?';
 const CUR_CODES = 'USD|EUR|GBP|SAR|AED|QAR|KWD|BHD|OMR|EGP|JOD|LBP|CHF|CAD|AUD|INR|TRY';
 const AMOUNT = '(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)(?:\\s?(k|m|bn|thousand|million|billion)\\b)?';
 const NUM_WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
@@ -78,7 +80,9 @@ const RULES = [
     (m) => ({ cur: CUR_SYM[m[1]] || m[1], amount: toAmount(m[2], m[3]) })],
   ['money', new RegExp(`\\b${AMOUNT}\\s?(${CUR_CODES}|dollars|euros|riyals)\\b`, 'gi'),
     (m) => ({ cur: ({ dollars: 'USD', euros: 'EUR', riyals: 'SAR' })[m[3].toLowerCase()] || m[3].toUpperCase(), amount: toAmount(m[1], m[2]) })],
-  ['percent', /\b(\d+(?:\.\d+)?)\s?(?:%|percent\b|per cent\b)/gi, (m) => ({ amount: Number(m[1]) })],
+  ['money', new RegExp(`\\b${AMOUNT}\\s?(?:${AR_SAR})`, 'g'), (m) => ({ cur: 'SAR', amount: toAmount(m[1], m[2]) })],
+  ['money', new RegExp(`(?:${AR_SAR})\\s?${AMOUNT}`, 'g'), (m) => ({ cur: 'SAR', amount: toAmount(m[1], m[2]) })],
+  ['percent', /\b(\d+(?:\.\d+)?)\s?(?:%|\u066a|percent\b|per cent\b)/gi, (m) => ({ amount: Number(m[1]) })],
   ['code', /\b(?:Clause|Section|Article|Item|Schedule|Annex|Appendix|Page|Para(?:graph)?|Rule|Step|Match|Track)\s+\d+[a-z]?(?:\.\d+)*\b/gi,
     (m) => ({ norm: m[0].toLowerCase().replace(/\s+/g, ' ') })],
   ['code', /\b(?=[A-Z0-9/-]*\d)(?=[A-Z0-9/-]*[A-Z])[A-Z][A-Z0-9]*(?:[-/][A-Z0-9]+)+\b|\b[A-Z]{2,}\d{3,}\b/g, (m) => ({ norm: m[0].toUpperCase() })],
@@ -140,7 +144,10 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const overlaps = (taken, s, e) => taken.some(([a, b]) => s < b && e > a);
 
 // Same length in, same length out, so every position still points into the original text.
-const fold = (t) => t.replace(/[‐-―−]/g, '-').replace(/[    ]/g, ' ').replace(/[‘’]/g, "'");
+// Arabic-Indic digits (U+0660-0669, U+06F0-06F9) and the Arabic decimal and thousands marks read as 0-9, '.' and ','.
+const fold = (t) => foldMarks(t).replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+  .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/\u066b/g, '.').replace(/\u066c/g, ',');
+const foldMarks = (t) => t.replace(/[‐-―−]/g, '-').replace(/[    ]/g, ' ').replace(/[‘’]/g, "'");
 
 export function extractFacts(original, opts = {}) {
   const text = fold(original);
@@ -177,11 +184,39 @@ export function extractFacts(original, opts = {}) {
     f.unit = after.length && UNITS.has(stem(after[0])) ? stem(after[0] === 'working' && after[1] ? after[1] : after[0]) : null;
     f.near = new Set([...before, ...after].map(stem).filter((w) => !UNITS.has(w)));
     f.context = new Set(words(sent.text.slice(0, f.start - sent.start) + ' ' + sent.text.slice(f.end - sent.start)).map(stem));
+    f.quals = qualifiers(sent.text);
     f.text = original.slice(f.start, f.end);
     f.sentence = { ...sent, text: original.slice(sent.start, sent.end) };
   });
   return facts;
 }
+
+// ---------- qualifiers: which site, building, phase or lot a sentence is about ----------
+// "Site A delivery fee: SAR 500" and "Site B delivery fee: SAR 650" share every word but the label,
+// and the label is what decides which figure applies. Labels are compared, not scored as context.
+const QUAL_KINDS = new Set(['site', 'building', 'block', 'phase', 'zone', 'lot', 'plot', 'tower', 'villa', 'area', 'location',
+  'package', 'floor', 'level', 'warehouse', 'branch', 'stage', 'option', 'alternative', 'wing', 'gate', 'line', 'parcel', 'region']);
+const AR_QUAL_KINDS = { '\u0627\u0644\u0645\u0648\u0642\u0639': 'site', '\u0645\u0648\u0642\u0639': 'site', '\u0627\u0644\u0645\u0628\u0646\u0649': 'building',
+  '\u0645\u0628\u0646\u0649': 'building', '\u0627\u0644\u0645\u0631\u062d\u0644\u0629': 'phase', '\u0645\u0631\u062d\u0644\u0629': 'phase',
+  '\u0627\u0644\u0645\u0646\u0637\u0642\u0629': 'zone', '\u0627\u0644\u0628\u0631\u062c': 'tower', '\u0627\u0644\u0641\u064a\u0644\u0627': 'villa' };
+function qualifiers(text) {
+  const q = new Map();
+  const t = fold(text);
+  let m; const re = /\b([A-Za-z]+)\s+([A-Z]{1,2}|\d{1,3}[A-Z]?)(?![\w.,:\/-]*\d)\b/g;
+  while ((m = re.exec(t))) {
+    const kind = m[1].toLowerCase();
+    if (QUAL_KINDS.has(kind) && !q.has(kind)) q.set(kind, m[2].toUpperCase());
+  }
+  const ar = /(\S+)\s+([\u0621-\u064a]|\d{1,3})(?=[\s.,:\u060c]|$)/g;
+  while ((m = ar.exec(t))) {
+    const kind = AR_QUAL_KINDS[m[1]];
+    if (kind && !q.has(kind)) q.set(kind, m[2]);
+  }
+  return q;
+}
+// Both sentences name the same kind of place with a different label: Site A against Site B.
+const clash = (a, b) => [...a.quals].some(([k, v]) => b.quals.has(k) && b.quals.get(k) !== v);
+const agree = (a, b) => [...a.quals].some(([k, v]) => b.quals.get(k) === v);
 
 // ---------- matching ----------
 const NUMERIC = new Set(['money', 'percent', 'number']);
@@ -267,6 +302,103 @@ function derive(df, pool) {
   return null;
 }
 
+// ---------- claims in plain words: negation, permission and conditions ----------
+// A sentence can carry only correct figures and still say the opposite of its source ("does not include VAT"),
+// reverse a permission ("may" for "may not") or drop the condition a payment hangs on ("subject to approval").
+// Each draft sentence is set against the source sentence that contains most of its words. Where one is found,
+// the words that flip or limit meaning are compared. Where none is found, the sentence is left unchecked.
+const AR = (s) => `(?:^|[\\s\\u060c,.:;(])(?:${s})(?=$|[\\s\\u060c,.:;)])`;
+const BOUND_RE = /\b(?:no|not)\s+(?:later|earlier|more|less|fewer|greater|sooner)\s+than\b|\bnot\s+exceeding\b|\bnot\s+to\s+exceed\b/gi;
+const NEGATIONS = [
+  ['not', /\bnot\b|n't\b|\bcannot\b/gi],
+  ['no', /\bno\b|\bnone\b|\bneither\b|\bnor\b|\bnever\b/gi],
+  ['without', /\bwithout\b/gi],
+  ['excludes', /\bexclud(?:e|es|ed|ing)\b|\bexclusive of\b/gi],
+  ['prohibited', /\bprohibit(?:s|ed)?\b|\bforbid(?:s|den)?\b/gi],
+  ['لا', new RegExp(AR('\u0648?\u0644\u0627|\u0648?\u0644\u064a\u0633|\u0648?\u0644\u064a\u0633\u062a|\u0648?\u0644\u0646|\u0648?\u0644\u0645'), 'g')],
+  ['غير', new RegExp(AR('\u063a\u064a\u0631'), 'g')],
+  ['بدون', new RegExp(AR('\u0628\u062f\u0648\u0646|\u062f\u0648\u0646'), 'g')],
+  ['ممنوع', new RegExp(AR('\u064a\u062d\u0638\u0631|\u064a\u0645\u0646\u0639|\u0645\u0645\u0646\u0648\u0639|\u064a\u064f\u062d\u0638\u0631'), 'g')],
+];
+const MODALS = [
+  ['permitted', /\bmay\b|\bcan\b|\bpermitted\b|\ballowed\b|\bentitled\b|\boptional\b/gi],
+  ['required', /\bmust\b|\bshall\b|\brequired\b|\bobliged\b|\bobligated\b|\bmandatory\b/gi],
+  ['يجوز', new RegExp(AR('\u064a\u062c\u0648\u0632|\u064a\u062d\u0642|\u064a\u0645\u0643\u0646'), 'g')],
+  ['يجب', new RegExp(AR('\u064a\u062c\u0628|\u064a\u0644\u062a\u0632\u0645|\u0645\u0644\u0632\u0645'), 'g')],
+];
+const CONDITIONS = [
+  ['subject to', /\bsubject to\b/gi], ['provided that', /\bprovid(?:ed|ing) that\b/gi],
+  ['on condition', /\bon (?:the )?condition\b|\bconditional (?:on|upon)\b/gi], ['only if', /\bonly if\b|\bonly when\b/gi],
+  ['unless', /\bunless\b/gi], ['only', /\bonly\b/gi], ['if', /\bif\b/gi], ['upon', /\bupon\b/gi], ['except', /\bexcept\b|\bexcepting\b/gi],
+  ['after approval', /\bafter (?:the )?(?:written )?(?:approval|acceptance|consent|sign-?off)\b/gi],
+  ['بشرط', new RegExp(AR('\u0628\u0634\u0631\u0637|\u0634\u0631\u064a\u0637\u0629|\u0639\u0644\u0649 \u0623\u0646'), 'g')],
+  ['في حال', new RegExp(AR('\u0641\u064a \u062d\u0627\u0644|\u0625\u0630\u0627|\u0627\u0630\u0627'), 'g')],
+  ['ما لم', new RegExp(AR('\u0645\u0627 \u0644\u0645'), 'g')],
+  ['باستثناء', new RegExp(AR('\u0628\u0627\u0633\u062a\u062b\u0646\u0627\u0621|\u0639\u062f\u0627'), 'g')],
+];
+// Words that only flip or limit meaning are left out when sentences are compared for topic.
+const MARKER_WORDS = new Set(['without', 'exclude', 'exclud', 'excludes', 'prohibit', 'prohibited', 'forbid', 'forbidden', 'permitted',
+  'allowed', 'entitled', 'optional', 'required', 'obliged', 'obligated', 'mandatory', 'subject', 'provided', 'providing', 'condition',
+  'conditional', 'unless', 'except', 'excepting', 'cannot', 'none', 'neither', 'nor', 'never',
+  '\u0644\u064a\u0633', '\u0644\u064a\u0633\u062a', '\u063a\u064a\u0631', '\u0628\u062f\u0648\u0646', '\u062f\u0648\u0646', '\u064a\u062d\u0638\u0631', '\u064a\u0645\u0646\u0639', '\u0645\u0645\u0646\u0648\u0639',
+  '\u064a\u062c\u0648\u0632', '\u064a\u062d\u0642', '\u064a\u0645\u0643\u0646', '\u064a\u062c\u0628', '\u064a\u0644\u062a\u0632\u0645', '\u0645\u0644\u0632\u0645', '\u0628\u0634\u0631\u0637', '\u0634\u0631\u064a\u0637\u0629',
+  '\u0628\u0627\u0633\u062a\u062b\u0646\u0627\u0621', '\u0639\u062f\u0627', '\u0625\u0630\u0627', '\u0627\u0630\u0627', '\u0648\u0644\u0627', '\u0648\u0644\u064a\u0633']);
+const topic = (t) => new Set(words(t).map(stem).filter((w) => !MARKER_WORDS.has(w)));
+function markers(text, list) {
+  const t = fold(text).replace(BOUND_RE, ' ');
+  const out = [];
+  for (const [name, re] of list) { re.lastIndex = 0; const n = (t.match(re) || []).length; for (let i = 0; i < n; i++) out.push(name); }
+  return out.sort();
+}
+const diff = (a, b) => { const left = [...b]; return a.filter((x) => { const i = left.indexOf(x); if (i >= 0) { left.splice(i, 1); return false; } return true; }); };
+function clauseAround(text, marker) {
+  const re = CONDITIONS.find(([n]) => n === marker)[1]; re.lastIndex = 0;
+  const m = re.exec(fold(text));
+  if (!m) return marker;
+  return text.slice(m.index).split(/[.;\n]/)[0].replace(/[\s,\u060c]+$/, '').trim();
+}
+
+function checkClaims(draft, srcs) {
+  const out = [];
+  const srcSents = srcs.filter((s) => !s.superseded).flatMap((src) => sentences(src.text).map((sent) => ({ src, sent, topic: topic(sent.text) })));
+  for (const ds of sentences(draft)) {
+    const dt = topic(ds.text);
+    if (dt.size < 3) continue;
+    let best = null;
+    for (const c of srcSents) {
+      let common = 0; for (const w of dt) if (c.topic.has(w)) common++;
+      const contain = common / dt.size, jac = common / (dt.size + c.topic.size - common);
+      if (!best || contain > best.contain || (contain === best.contain && jac > best.jac)) best = { ...c, contain, jac };
+    }
+    if (!best || best.contain < 0.75) continue;
+    const ev = { sourceId: best.src.id, sourceTitle: best.src.title || best.src.id, quote: best.sent.text, start: best.sent.start, end: best.sent.end };
+    const r = { id: `c${out.length + 1}`, type: 'claim', text: ds.text, start: ds.start, end: ds.end, status: 'backed', evidence: ev, note: null };
+    const nd = markers(ds.text, NEGATIONS), ns = markers(best.sent.text, NEGATIONS);
+    const md = markers(ds.text, MODALS), ms = markers(best.sent.text, MODALS);
+    const cd = markers(ds.text, CONDITIONS), cs = markers(best.sent.text, CONDITIONS);
+    const st = topic(best.sent.text);
+    const flipped = [...dt].filter((w) => !st.has(w) && [...st].some((x) => x === 'un' + w || x === 'non' + w || x === 'in' + w || w === 'un' + x || w === 'non' + x || w === 'in' + x));
+    if (flipped.length) { nd.push(...flipped.map((w) => 'word:' + w)); ns.push(...flipped.map(() => 'word:opposite')); }
+    const negGone = diff(ns, nd).filter((x) => x !== 'word:opposite'), negAdded = diff(nd, ns);
+    const condGone = diff(cs, cd);
+    const modalChanged = md.length && ms.length && diff(ms, md).length && diff(md, ms).length;
+    if (negGone.length || negAdded.length) {
+      r.status = 'contradicted';
+      r.note = negGone.length
+        ? `The source says "${negGone.join('", "')}" here and the draft drops it, which reverses the meaning. Source line: "${best.sent.text}"`
+        : `The draft says "${negAdded.map((x) => x.replace(/^word:/, '')).join('", "')}", which turns round what the source line says. Source line: "${best.sent.text}"`;
+    } else if (modalChanged) {
+      r.status = 'contradicted';
+      r.note = `The source says "${ms.join('", "')}" where the draft says "${md.join('", "')}". Source line: "${best.sent.text}"`;
+    } else if (condGone.length) {
+      r.status = 'ambiguous';
+      r.note = `The source attaches a condition the draft leaves out: "${clauseAround(best.sent.text, condGone[0])}". Confirm it still applies.`;
+    }
+    out.push(r);
+  }
+  return out;
+}
+
 // ---------- the check ----------
 /**
  * check(draft, sources, opts) -> report
@@ -308,15 +440,19 @@ export async function check(draft, sources, opts = {}) {
       return r;
     }
     // 1. the same value in a source, in the context that agrees best; an old revision only counts as a warning
-    let best = null, rival = null, stale = null, worked = null;
+    let best = null, rival = null, stale = null, worked = null, elsewhere = null;
     for (const { src, facts } of srcFacts) for (const sf of facts) {
-      if (same(df, sf)) {
+      if (same(df, sf) && clash(df, sf)) {
+        // the same value, but stated for another site, building or phase
+        if (!src.superseded && (!elsewhere || score(df, sf) > elsewhere.sc)) elsewhere = { src, sf, sc: score(df, sf) };
+      } else if (same(df, sf)) {
         const sc = score(df, sf);
         if (src.superseded) { if (!stale || sc > stale.sc) stale = { src, sf, sc }; }
         else if (!best || sc > best.sc) best = { src, sf, sc };
-      } else if (comparable(df, sf) && !src.superseded) {
-        // 2. a different value of the same kind, said about the same thing
-        const raw = score(df, sf);
+      } else if (comparable(df, sf) && !src.superseded && !clash(df, sf) && !draftFacts.some((o) => o !== df && same(o, sf) && o.sentence.start === df.sentence.start && score(o, sf) > score(df, sf))) {
+        // (a source value the same draft sentence also states, like "0.5% per day, capped at 10%", is accounted for and cannot contradict)
+        // 2. a different value of the same kind, said about the same thing (and the same site, if one is named)
+        const raw = score(df, sf) + (agree(df, sf) ? minScore : 0);
         const sc = raw + (nearMiss(df, sf) ? 5 : 0);
         if (!rival || sc > rival.sc) rival = { src, sf, sc, raw };
       }
@@ -344,6 +480,7 @@ export async function check(draft, sources, opts = {}) {
       r.conflict = quoteOf(rival.src, rival.sf);
       r.note = `The draft says "${df.text}". ${name(rival)} says "${rival.sf.text}".` +
         (best ? ` "${df.text}" appears in ${name(best)}, but about something else.` : '') +
+        (elsewhere && !best ? ` "${df.text}" is the figure for ${labelOf(elsewhere.sf)}, not ${labelOf(df)}.` : '') +
         (stale && !best ? ` "${df.text}" is only in ${name(stale)}, which is superseded.` : '');
     } else if (best && highRisk && offContext && (df.type === 'money' || df.type === 'number') && (worked = derive(df, pool))) {
       const d = worked;
@@ -364,6 +501,10 @@ export async function check(draft, sources, opts = {}) {
         r.derived = { formula: d.formula, from: d.from.map((x) => x.quote) };
         r.evidence = d.from[0].quote;
         r.note = `Worked out: ${d.formula}. Arithmetic on source figures, not a statement in a source.`;
+      } else if (elsewhere) {
+        r.status = 'ambiguous';
+        r.conflict = quoteOf(elsewhere.src, elsewhere.sf);
+        r.note = `"${df.text}" is in ${name(elsewhere)}, but for ${labelOf(elsewhere.sf)}, not ${labelOf(df)}. Confirm which one applies.`;
       } else if (stale) {
         r.note = `"${df.text}" is only in ${name(stale)}, which is superseded.`;
         r.conflict = quoteOf(stale.src, stale.sf);
@@ -381,12 +522,25 @@ export async function check(draft, sources, opts = {}) {
 
   const counts = { backed: 0, contradicted: 0, conflicting: 0, ambiguous: 0, unbacked: 0, inconsistent: 0 };
   for (const r of results) counts[r.status]++;
-  const verdict = results.every((r) => r.status === 'backed') ? 'PASS' : 'HOLD';
-  const receipt = await makeReceipt(draft, srcs, results, verdict);
+  const claims = checkClaims(draft, srcs);
+  const claimCounts = { backed: 0, contradicted: 0, ambiguous: 0 };
+  for (const c of claims) claimCounts[c.status]++;
+  // Four outcomes. PASS: every value and every matched sentence agrees with its source. HOLD: something contradicts
+  // a source, or is in none. REVIEW_REQUIRED: a person has to decide which source or condition applies.
+  // NOT_VERIFIED: Backed found nothing it could check, so nothing was verified.
+  const outcome = counts.contradicted || counts.unbacked || counts.inconsistent || claimCounts.contradicted ? 'HOLD'
+    : counts.conflicting || counts.ambiguous || claimCounts.ambiguous ? 'REVIEW_REQUIRED'
+      : !results.length && !claims.length ? 'NOT_VERIFIED' : 'PASS';
+  // verdict stays two-valued for send gates: only PASS opens them.
+  const verdict = outcome === 'PASS' ? 'PASS' : 'HOLD';
+  const receipt = await makeReceipt(draft, srcs, results, verdict, outcome, claims);
   // What the check covered: only the values Backed can extract. Claims in plain words are not checked.
   const coverage = { facts: results.length, byType: results.reduce((o, r) => ((o[r.type] = (o[r.type] || 0) + 1), o), {}), derived: results.filter((r) => r.derived).length };
-  return { verdict, counts, coverage, facts: results, receipt, summary: summarise(verdict, counts, results) };
+  coverage.claims = claims.length;
+  return { verdict, outcome, counts, claimCounts, coverage, facts: results, claims, receipt, summary: summarise(outcome, counts, results, claims) };
 }
+
+function labelOf(f) { return [...f.quals].map(([k, v]) => `${k} ${v}`).join(', ') || 'another item'; }
 
 function wordBounded(text, at, len) {
   const b = text[at - 1], a = text[at + len];
@@ -395,14 +549,18 @@ function wordBounded(text, at, len) {
 function mode(a) { const c = {}; let best = a[0]; for (const x of a) { c[x] = (c[x] || 0) + 1; if (c[x] > c[best]) best = x; } return best; }
 function plain(v) { const o = {}; for (const [k, x] of Object.entries(v)) if (x !== null && x !== undefined) o[k] = x; return o; }
 
-function summarise(verdict, c, results) {
+function summarise(outcome, c, results, claims) {
   const total = results.length;
-  if (verdict === 'PASS' && total === 0) return 'PASS: Backed found no price, date, number, reference or name in this draft, so nothing in it was verified. Claims made in plain words are outside what Backed checks.';
-  if (verdict === 'PASS') return `PASS: all ${total} facts in the draft are backed by a source. Claims made in plain words are outside what Backed checks.`;
-  const bad = results.filter((r) => r.status !== 'backed');
+  const plain = claims.length ? ` ${claims.length} plain-word sentence${claims.length > 1 ? 's' : ''} matched to a source line and agree${claims.length > 1 ? '' : 's'} with it.` : '';
+  if (outcome === 'NOT_VERIFIED') return 'NOT VERIFIED: Backed found no price, date, number, reference or name in this draft, and no sentence it could match to a source line. Nothing in it was verified, so a person has to read it.';
+  if (outcome === 'PASS' && total === 0) return `PASS: no values to check.${plain} Other claims in plain words are outside what Backed checks.`;
+  if (outcome === 'PASS') return `PASS: all ${total} facts in the draft are backed by a source.${plain} Other claims in plain words are outside what Backed checks.`;
+  const bad = [...results.filter((r) => r.status !== 'backed'), ...claims.filter((r) => r.status !== 'backed')];
   const lines = bad.slice(0, 8).map((r) => `- ${r.status.toUpperCase()}: "${r.text}". ${r.note || ''}`.trim());
   const extra = (c.conflicting ? `, ${c.conflicting} where the sources disagree` : '') + (c.ambiguous ? `, ${c.ambiguous} found only in another context` : '');
-  return `HOLD: ${c.backed} of ${total} facts backed, ${c.contradicted} contradicted, ${c.unbacked} not in any source, ${c.inconsistent} inconsistent${extra}. Fix these before sending:\n${lines.join('\n')}${bad.length > 8 ? `\n- and ${bad.length - 8} more` : ''}`;
+  const head = outcome === 'REVIEW_REQUIRED' ? 'REVIEW REQUIRED' : 'HOLD';
+  const claimLine = claims.some((r) => r.status !== 'backed') ? `, ${claims.filter((r) => r.status !== 'backed').length} sentence${claims.filter((r) => r.status !== 'backed').length > 1 ? 's' : ''} that change what the source says` : '';
+  return `${head}: ${c.backed} of ${total} facts backed, ${c.contradicted} contradicted, ${c.unbacked} not in any source, ${c.inconsistent} inconsistent${extra}${claimLine}. ${head === 'HOLD' ? 'Fix these before sending' : 'A person has to confirm these before sending'}:\n${lines.join('\n')}${bad.length > 8 ? `\n- and ${bad.length - 8} more` : ''}`;
 }
 
 // ---------- receipt: anyone holding the same draft and sources can recompute it ----------
@@ -410,15 +568,16 @@ async function sha256(s) {
   const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-function canonical(draftSha, srcHashes, results, verdict) {
-  return JSON.stringify({ engine: ENGINE, draft: draftSha, sources: srcHashes, verdict,
-    facts: results.map((r) => [r.type, r.start, r.end, r.status, r.evidence ? [r.evidence.sourceId, r.evidence.factStart] : r.conflict ? ['!' + r.conflict.sourceId, r.conflict.factStart] : null]) });
+function canonical(draftSha, srcHashes, results, verdict, outcome, claims) {
+  return JSON.stringify({ engine: ENGINE, draft: draftSha, sources: srcHashes, verdict, outcome,
+    facts: results.map((r) => [r.type, r.start, r.end, r.status, r.evidence ? [r.evidence.sourceId, r.evidence.factStart] : r.conflict ? ['!' + r.conflict.sourceId, r.conflict.factStart] : null]),
+    claims: claims.map((r) => [r.start, r.end, r.status, r.evidence.sourceId, r.evidence.start]) });
 }
-async function makeReceipt(draft, srcs, results, verdict) {
+async function makeReceipt(draft, srcs, results, verdict, outcome, claims) {
   const draftSha = await sha256(draft);
   const srcHashes = await Promise.all(srcs.map(async (s) => ({ id: s.id, sha256: await sha256(s.text), ...(s.superseded ? { superseded: true } : {}) })));
-  const digest = await sha256(canonical(draftSha, srcHashes, results, verdict));
-  return { engine: ENGINE, verdict, draftSha256: draftSha, sources: srcHashes, digest };
+  const digest = await sha256(canonical(draftSha, srcHashes, results, verdict, outcome, claims));
+  return { engine: ENGINE, verdict, outcome, draftSha256: draftSha, sources: srcHashes, digest };
 }
 
 /** verifyReceipt(receipt, draft, sources) -> { ok, reason } : re-runs the check and compares. */
@@ -430,5 +589,5 @@ export async function verifyReceipt(receipt, draft, sources, opts = {}) {
   const changed = receipt.sources.filter((s, i) => again.receipt.sources[i]?.sha256 !== s.sha256).map((s) => s.id);
   if (changed.length) return { ok: false, reason: `These sources changed since the receipt: ${changed.join(', ')}.` };
   if (again.receipt.digest !== receipt.digest) return { ok: false, reason: 'Same inputs, different result: the receipt was altered.' };
-  return { ok: true, reason: `Receipt matches: ${again.verdict}, ${again.facts.length} facts.`, verdict: again.verdict };
+  return { ok: true, reason: `Receipt matches: ${again.outcome}, ${again.facts.length} facts.`, verdict: again.verdict, outcome: again.outcome };
 }
